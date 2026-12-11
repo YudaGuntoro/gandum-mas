@@ -1,0 +1,143 @@
+using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+
+namespace GandumMasOee.WebAPI.Oee;
+
+public class Machine { public int Id { get; set; } public string Name { get; set; } = ""; public decimal? StandardSpeedPpm { get; set; } }
+public class Product { public int Id { get; set; } public string Name { get; set; } = ""; public decimal IdealCycleSeconds { get; set; } public string Unit { get; set; } = "unit"; public decimal? CapacityPerHour { get; set; } public decimal? SetupMinutes { get; set; } }
+public class Shift { public int Id { get; set; } public string Name { get; set; } = ""; public string StartTime { get; set; } = ""; public string EndTime { get; set; } = ""; public decimal BreakMinutes { get; set; } public string? BreakStartTime { get; set; } public bool UseBreakSchedules { get; set; } }
+public class DowntimeType { public int Id { get; set; } public string Name { get; set; } = ""; public bool CountsForOee { get; set; } = true; public string? Category { get; set; } }
+public class BreakSchedule { public int Id { get; set; } public string Name { get; set; } = ""; public string StartTime { get; set; } = ""; public string EndTime { get; set; } = ""; }
+public class ShiftBreak { public int ShiftId { get; set; } public int BreakScheduleId { get; set; } }
+public class PlanBreak { public int Id { get; set; } public int PlanId { get; set; } [JsonIgnore] public Plan Plan { get; set; } = null!; public string Name { get; set; } = ""; public DateTime StartAt { get; set; } public DateTime EndAt { get; set; } }
+public class Plan {
+    public int Id { get; set; } public DateTime Date { get; set; } public int MachineId { get; set; } public int ProductId { get; set; } public int ShiftId { get; set; }
+    public decimal PlannedMinutes { get; set; } public decimal IdealCycleSeconds { get; set; } public string Unit { get; set; } = "unit";
+    public PlanSchedule? Schedule { get; set; }
+    [JsonIgnore] public ProductionResult Production { get; set; } = new();
+    [NotMapped] public decimal TotalCount { get => Production.TotalCount; set => Production.TotalCount = value; }
+    [NotMapped] public decimal GoodCount { get => Production.GoodCount; set => Production.GoodCount = value; }
+    [NotMapped] public string DefectReason { get => Production.DefectReason; set => Production.DefectReason = value; }
+    public string Status { get; set; } = "DRAFT"; public string CreatedBy { get; set; } = ""; public DateTime? ProductionCompletedAt { get; set; }
+    public string? ReviewedBy { get; set; } public DateTime? ReviewedAt { get; set; } public string? ReviewNote { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow; public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+public class ProductionResult {
+    public int PlanId { get; set; }
+    public decimal TotalCount { get; set; }
+    public decimal GoodCount { get; set; }
+    public string DefectReason { get; set; } = "";
+}
+public class Downtime { public int Id { get; set; } public int PlanId { get; set; } public int DowntimeTypeId { get; set; } public DateTime StartAt { get; set; } public DateTime EndAt { get; set; } public string Reason { get; set; } = ""; public string? MachineState { get; set; } public bool Verified { get; set; } public string? VerifiedBy { get; set; } }
+public class PlannedDowntime { public int Id { get; set; } public DateTime Date { get; set; } public int MachineId { get; set; } public int ShiftId { get; set; } public int DowntimeTypeId { get; set; } public DateTime StartAt { get; set; } public DateTime EndAt { get; set; } public string Reason { get; set; } = ""; public string CreatedBy { get; set; } = ""; public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
+public class OeeContext(DbContextOptions<OeeContext> options, IHttpContextAccessor? accessor = null) : DbContext(options) {
+    public DbSet<Machine> Machines => Set<Machine>(); public DbSet<Product> Products => Set<Product>(); public DbSet<Shift> Shifts => Set<Shift>(); public DbSet<DowntimeType> DowntimeTypes => Set<DowntimeType>(); public DbSet<Plan> Plans => Set<Plan>(); public DbSet<ProductionResult> ProductionResults => Set<ProductionResult>(); public DbSet<Downtime> Downtimes => Set<Downtime>();
+    public DbSet<PlanSchedule> Schedules => Set<PlanSchedule>();
+    public DbSet<PlannedDowntime> PlannedDowntimes => Set<PlannedDowntime>();
+    public DbSet<BreakSchedule> BreakSchedules => Set<BreakSchedule>();
+    public DbSet<ShiftBreak> ShiftBreaks => Set<ShiftBreak>(); public DbSet<PlanBreak> PlanBreaks => Set<PlanBreak>();
+    public DbSet<QualityReject> QualityRejects => Set<QualityReject>();
+    public DbSet<OperationalStandard> Standards => Set<OperationalStandard>();
+    public DbSet<OeeActivity> Activities => Set<OeeActivity>();
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) {
+        ChangeTracker.DetectChanges();
+        var changes = ChangeTracker.Entries().Where(e => e.Entity is not OeeActivity && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToList();
+        foreach (var entry in changes) {
+            var key = entry.Metadata.FindPrimaryKey();
+            var reference = key == null ? "" : string.Join("/", key.Properties.Select(p => entry.Property(p.Name).CurrentValue));
+            Activities.Add(new OeeActivity { Actor = accessor?.HttpContext?.User.Identity?.Name ?? "system", Entity = entry.Metadata.ClrType.Name, Action = entry.State.ToString(), Reference = entry.State == EntityState.Added ? "New" : reference, OccurredAt = DateTime.UtcNow });
+        }
+        return base.SaveChangesAsync(cancellationToken);
+    }
+    protected override void OnModelCreating(ModelBuilder m) {
+        m.Entity<PlanSchedule>().ToTable("oee_plan_schedules").HasKey(x => x.PlanId);
+        m.Entity<Plan>().HasOne(x => x.Schedule).WithOne().HasForeignKey<PlanSchedule>(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+        m.Entity<PlanSchedule>().Property(x => x.GrossMinutes).HasPrecision(18,4);
+        m.Entity<PlanSchedule>().Property(x => x.ExcludedMinutes).HasPrecision(18,4);
+        m.Entity<PlanSchedule>().Property(x => x.LotNumber).HasMaxLength(100).IsRequired();
+        m.Entity<QualityReject>().ToTable("oee_quality_rejects");
+        m.Entity<QualityReject>().Property(x => x.Quantity).HasPrecision(18,4);
+        m.Entity<QualityReject>().HasOne<Plan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+        m.Entity<OperationalStandard>().ToTable("oee_operational_standards");
+        m.Entity<OperationalStandard>().Property(x => x.CleaningMinutes).HasPrecision(18,4);
+        m.Entity<OperationalStandard>().Property(x => x.ChangeoverMinutes).HasPrecision(18,4);
+        m.Entity<OeeActivity>().ToTable("oee_activity_logs");
+        m.Entity<OeeActivity>().HasIndex(x => x.OccurredAt);
+        m.Entity<ProductionResult>().Property(x => x.TotalCount).HasPrecision(18,4);
+        m.Entity<ProductionResult>().Property(x => x.GoodCount).HasPrecision(18,4);
+        m.Entity<Shift>().Property(x => x.BreakMinutes).HasPrecision(18,4);
+        m.Entity<Shift>().Property(x => x.BreakStartTime).HasMaxLength(5);
+        m.Entity<Machine>().ToTable("oee_machines"); m.Entity<Product>().ToTable("oee_products"); m.Entity<Shift>().ToTable("oee_shifts"); m.Entity<DowntimeType>().ToTable("oee_downtime_types"); m.Entity<Plan>().ToTable("oee_plans"); m.Entity<Downtime>().ToTable("oee_downtimes");
+        m.Entity<DowntimeType>().Property(x => x.Category).HasMaxLength(16);
+        m.Entity<Downtime>().Property(x => x.MachineState).HasMaxLength(16);
+        m.Entity<BreakSchedule>().ToTable("oee_break_schedules");
+        m.Entity<ShiftBreak>().ToTable("oee_shift_breaks").HasKey(x => new { x.ShiftId, x.BreakScheduleId });
+        m.Entity<ShiftBreak>().HasOne<Shift>().WithMany().HasForeignKey(x => x.ShiftId); m.Entity<ShiftBreak>().HasOne<BreakSchedule>().WithMany().HasForeignKey(x => x.BreakScheduleId);
+        m.Entity<PlanBreak>().ToTable("oee_plan_breaks"); m.Entity<PlanBreak>().HasOne(x => x.Plan).WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+        m.Entity<PlannedDowntime>().ToTable("oee_planned_downtimes");
+        m.Entity<PlannedDowntime>().HasOne<Machine>().WithMany().HasForeignKey(x => x.MachineId);
+        m.Entity<PlannedDowntime>().HasOne<Shift>().WithMany().HasForeignKey(x => x.ShiftId);
+        m.Entity<PlannedDowntime>().HasOne<DowntimeType>().WithMany().HasForeignKey(x => x.DowntimeTypeId);
+        m.Entity<PlannedDowntime>().HasIndex(x => new { x.MachineId, x.Date, x.ShiftId });
+        m.Entity<Product>().Property(x=>x.IdealCycleSeconds).HasPrecision(18,4); m.Entity<Plan>().Property(x=>x.IdealCycleSeconds).HasPrecision(18,4); m.Entity<Plan>().Property(x=>x.PlannedMinutes).HasPrecision(18,4);
+        m.Entity<Machine>().Property(x=>x.StandardSpeedPpm).HasPrecision(18,4); m.Entity<Product>().Property(x=>x.CapacityPerHour).HasPrecision(18,4); m.Entity<Product>().Property(x=>x.SetupMinutes).HasPrecision(18,4);
+        m.Entity<ProductionResult>().ToTable("oee_production_results").HasKey(x => x.PlanId);
+        m.Entity<ProductionResult>().Property(x => x.DefectReason).HasMaxLength(500).IsRequired();
+        m.Entity<Plan>().HasOne(x => x.Production).WithOne().HasForeignKey<ProductionResult>(x => x.PlanId).OnDelete(DeleteBehavior.Cascade).IsRequired();
+        m.Entity<Plan>().Navigation(x => x.Production).IsRequired();
+        m.Entity<Plan>().Property(x => x.Status).IsConcurrencyToken();
+        m.Entity<Plan>().HasIndex(x => new { x.Date, x.MachineId, x.ShiftId }).IsUnique();
+        m.Entity<Plan>().HasOne<Machine>().WithMany().HasForeignKey(x=>x.MachineId); m.Entity<Plan>().HasOne<Product>().WithMany().HasForeignKey(x=>x.ProductId); m.Entity<Plan>().HasOne<Shift>().WithMany().HasForeignKey(x=>x.ShiftId); m.Entity<Downtime>().HasOne<Plan>().WithMany().HasForeignKey(x=>x.PlanId); m.Entity<Downtime>().HasOne<DowntimeType>().WithMany().HasForeignKey(x=>x.DowntimeTypeId);
+    }
+}
+public sealed class ReportTooLargeException : Exception { }
+public record OeeFilter(DateTime? From, DateTime? To, int? MachineId, int? ShiftId, int? ProductId, string? Status = null)
+{
+    public static bool ValidStatus(string? status) => string.IsNullOrEmpty(status) || status is "DRAFT" or "PENDING" or "APPROVED" or "REJECTED";
+}
+public record OeeRow(Plan Plan, string Machine, string Shift, string Product, decimal DowntimeMinutes, decimal RunMinutes, decimal? Availability, decimal? Performance, decimal? Quality, decimal? Oee);
+public static class OeeCalculator {
+    public static (decimal? Availability, decimal? Performance, decimal? Quality, decimal? Oee) Calculate(decimal planned, decimal downtime, decimal idealSecondsCount, decimal total, decimal good) {
+        var run = planned - downtime;
+        decimal? a = planned > 0 && run >= 0 ? run / planned : null;
+        decimal? p = run > 0 ? idealSecondsCount / 60m / run : null;
+        decimal? q = total > 0 ? (decimal)good / total : null;
+        return (a, p, q, a * p * q);
+    }
+}
+public interface IOeeRepository { Task<List<OeeRow>> Report(OeeFilter filter); Task<List<Downtime>> Downtimes(IReadOnlyCollection<int> planIds); }
+public class OeeRepository(OeeContext db) : IOeeRepository {
+    public async Task<List<Downtime>> Downtimes(IReadOnlyCollection<int> ids) { var data = await db.Downtimes.AsNoTracking().Where(x => ids.Contains(x.PlanId)).Take(20001).ToListAsync(); if (data.Count > 20000) throw new ReportTooLargeException(); return data; }
+    public async Task<List<OeeRow>> Report(OeeFilter f) {
+        var query = from p in db.Plans.AsNoTracking().Include(x => x.Production).Include(x => x.Schedule) join m in db.Machines on p.MachineId equals m.Id join s in db.Shifts on p.ShiftId equals s.Id join product in db.Products on p.ProductId equals product.Id select new { p, m, s, product };
+        if(f.From.HasValue) query=query.Where(x=>x.p.Date>=f.From.Value.Date); if(f.To.HasValue) query=query.Where(x=>x.p.Date<f.To.Value.Date.AddDays(1));
+        if(f.MachineId.HasValue) query=query.Where(x=>x.p.MachineId==f.MachineId); if(f.ShiftId.HasValue) query=query.Where(x=>x.p.ShiftId==f.ShiftId); if(f.ProductId.HasValue) query=query.Where(x=>x.p.ProductId==f.ProductId);
+        if (!string.IsNullOrEmpty(f.Status)) query = query.Where(x => x.p.Status == f.Status);
+        var data=await query.OrderByDescending(x=>x.p.Date).Take(5001).ToListAsync();
+        if (data.Count > 5000) throw new ReportTooLargeException();
+        var ids=data.Select(x=>x.p.Id).ToArray();
+        var downtime=await (from d in db.Downtimes.AsNoTracking() join t in db.DowntimeTypes on d.DowntimeTypeId equals t.Id where ids.Contains(d.PlanId) && t.CountsForOee && d.Verified select d).Take(20001).ToListAsync();
+        if (downtime.Count > 20000) throw new ReportTooLargeException();
+        return data.Select(x=> { var minutes=(decimal)downtime.Where(d=>d.PlanId==x.p.Id).Sum(d=>(d.EndAt-d.StartAt).TotalMinutes); var c=OeeCalculator.Calculate(x.p.PlannedMinutes,minutes,x.p.IdealCycleSeconds*x.p.TotalCount,x.p.TotalCount,x.p.GoodCount); return new OeeRow(x.p,x.m.Name,x.s.Name,x.product.Name,minutes,x.p.PlannedMinutes-minutes,c.Availability,c.Performance,c.Quality,c.Oee); }).ToList();
+    }
+}
+public record OeeSummary(decimal PlannedMinutes, decimal DowntimeMinutes, decimal RunMinutes, decimal? TotalCount, decimal? GoodCount, decimal? Availability, decimal? Performance, decimal? Quality, decimal? Oee, string Unit)
+{
+    public static OeeSummary FromRows(List<OeeRow> rows)
+    {
+        var planned = rows.Sum(x => x.Plan.PlannedMinutes);
+        var downtime = rows.Sum(x => x.DowntimeMinutes);
+        var total = rows.Sum(x => x.Plan.TotalCount);
+        var good = rows.Sum(x => x.Plan.GoodCount);
+        var ideal = rows.Sum(x => x.Plan.IdealCycleSeconds * x.Plan.TotalCount);
+        var units = rows.Select(x => x.Plan.Unit).Distinct().ToArray();
+        var mixed = units.Length > 1;
+        var c = OeeCalculator.Calculate(planned, downtime, ideal, total, good);
+        return new(planned, downtime, planned - downtime, mixed ? null : total, mixed ? null : good,
+            c.Availability, c.Performance, mixed ? null : c.Quality, mixed ? null : c.Oee, mixed ? "mixed" : units.FirstOrDefault() ?? "unit");
+    }
+}
+public class OeeService(IOeeRepository repository) {
+    public async Task<object> Report(OeeFilter filter) { var rows = await repository.Report(filter); return new { rows, summary = OeeSummary.FromRows(rows) }; }
+}

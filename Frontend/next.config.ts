@@ -1,10 +1,27 @@
 import type { NextConfig } from "next";
 
+const apiOrigin = (() => {
+  try { return new URL(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5241").origin; }
+  catch { throw new Error("NEXT_PUBLIC_API_BASE_URL must be a valid absolute URL"); }
+})();
+const csp = [
+  "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:", `connect-src 'self' ${apiOrigin}${process.env.NODE_ENV === "development" ? " ws: wss:" : ""}`,
+].join("; ");
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
   output: "standalone",
   async headers() {
     return [
+      { source: "/:path*", headers: [
+        { key: "Content-Security-Policy", value: csp },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ] },
       {
         source: "/signin",
         headers: [
@@ -27,7 +44,7 @@ const nextConfig: NextConfig = {
   webpack(config) {
     config.module.rules.push({
       test: /\.svg$/,
-      use: ["@svgr/webpack"],
+      use: [{ loader: "@svgr/webpack", options: { svgo: false } }],
     });
     return config;
   },
@@ -35,7 +52,7 @@ const nextConfig: NextConfig = {
     turbopack: {
       rules: {
         '*.svg': {
-          loaders: ['@svgr/webpack'],
+          loaders: [{ loader: '@svgr/webpack', options: { svgo: false } }],
           as: '*.js',
         },
       },

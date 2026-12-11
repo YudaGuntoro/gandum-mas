@@ -1,0 +1,46 @@
+using GandumMasOee.WebAPI.Oee;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace GandumMasOee.Tests;
+
+public class ProductStandardsTests
+{
+    [Fact]
+    public async Task ProductStoresReferenceValuesSeparatelyFromIdealCycle()
+    {
+        await using var db = new OeeContext(new DbContextOptionsBuilder<OeeContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var repo = new OeeRepository(db);
+        var controller = new OeeController(db, repo, new OeeService(repo));
+        var result = await controller.Product(new Product { Name = "Chocolate", IdealCycleSeconds = 10, CapacityPerHour = 1250, SetupMinutes = 15 });
+        Assert.IsType<OkObjectResult>(result);
+        var product = Assert.Single(await db.Products.ToListAsync());
+        Assert.Equal(10, product.IdealCycleSeconds);
+        Assert.Equal(1250, product.CapacityPerHour);
+        Assert.Equal(15, product.SetupMinutes);
+    }
+
+    [Fact]
+    public async Task MachineSpeedCanBeSavedAndUpdated()
+    {
+        await using var db = new OeeContext(new DbContextOptionsBuilder<OeeContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var repo = new OeeRepository(db);
+        var controller = new OeeController(db, repo, new OeeService(repo));
+        Assert.IsType<OkObjectResult>(await controller.Machine(new Machine { Name = "Line", StandardSpeedPpm = 48 }));
+        var machine = Assert.Single(await db.Machines.ToListAsync());
+        Assert.Equal(48, machine.StandardSpeedPpm);
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(-1)));
+        Assert.IsType<OkObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(52)));
+        Assert.Equal(52, machine.StandardSpeedPpm);
+    }
+
+    [Fact]
+    public async Task ProductRejectsNegativeReferenceValues()
+    {
+        await using var db = new OeeContext(new DbContextOptionsBuilder<OeeContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var repo = new OeeRepository(db);
+        var result = await new OeeController(db, repo, new OeeService(repo)).Product(new Product { Name = "Chocolate", IdealCycleSeconds = 10, SetupMinutes = -1 });
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(await db.Products.ToListAsync());
+    }
+}

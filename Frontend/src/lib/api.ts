@@ -1,5 +1,5 @@
 import type { ApiResponse } from "./types";
-import { clearAuthSession, getStoredToken, redirectToSignIn } from "./auth";
+import { clearAuthSession, redirectToSignIn } from "./auth";
 
 const fallbackBaseUrl = "http://localhost:5241";
 
@@ -12,21 +12,23 @@ export function getApiBaseUrl() {
   return normalizeBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL);
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = getStoredToken();
-  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const isFormData =
+    typeof FormData !== "undefined" && init.body instanceof FormData;
 
   if (!headers.has("Content-Type") && init.body && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  headers.set("X-Requested-With", "XMLHttpRequest");
 
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
+    credentials: "include",
     headers,
   });
   const text = await response.text();
@@ -34,13 +36,18 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
   if (response.status === 401) {
     clearAuthSession();
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/signin")) {
+    if (
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/signin")
+    ) {
       redirectToSignIn();
     }
   }
 
   if (!response.ok || payload?.success === false) {
-    throw new Error(payload?.message || `Request failed with status ${response.status}`);
+    throw new Error(
+      payload?.message || `Request failed with status ${response.status}`,
+    );
   }
 
   return payload ? payload.data : (undefined as T);

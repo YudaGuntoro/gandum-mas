@@ -1,6 +1,9 @@
 "use client";
 import React, { useRef, useEffect } from "react";
 
+const openModals: symbol[] = [];
+let originalOverflow = "";
+
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -19,32 +22,28 @@ export const Modal: React.FC<ModalProps> = ({
   isFullscreen = false,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const id = Symbol("modal");
+    if (openModals.length === 0) originalOverflow = document.body.style.overflow;
+    openModals.push(id);
+    document.body.style.overflow = "hidden";
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
+      if (event.key === "Escape" && openModals[openModals.length - 1] === id) {
+        closeRef.current();
       }
     };
-
-    if (isOpen) {
-      document.addEventListener("keydown", handleEscape);
-    }
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       document.removeEventListener("keydown", handleEscape);
-    };
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "unset";
-    }
-
-    return () => {
-      document.body.style.overflow = "unset";
+      const index = openModals.indexOf(id);
+      if (index !== -1) openModals.splice(index, 1);
+      if (openModals.length === 0) document.body.style.overflow = originalOverflow;
     };
   }, [isOpen]);
 

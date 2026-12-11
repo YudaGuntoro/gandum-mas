@@ -37,6 +37,8 @@ type SearchFieldOption = {
 
 type DataTableProps<T extends object> = {
   actions?: React.ReactNode;
+  titleActions?: React.ReactNode;
+  toolbarRight?: React.ReactNode;
   columns: DataTableColumn<T>[];
   data: T[];
   emptyMessage?: string;
@@ -141,6 +143,8 @@ const getPageNumbers = (currentPage: number, totalPage: number) => {
 
 export default function DataTable<T extends object>({
   actions,
+  titleActions,
+  toolbarRight,
   columns,
   data,
   emptyMessage = "No data available",
@@ -202,13 +206,14 @@ export default function DataTable<T extends object>({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03] mx-4 my-4">
-      {(title || actions || onSearchChange || onLimitChange) && (
+    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+      {(title || actions || toolbarRight || onSearchChange || onLimitChange) && (
         <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
           {title && (
-            <h3 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
-              {title}
-            </h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">{title}</h3>
+              {titleActions && <div className="flex flex-wrap items-center gap-3">{titleActions}</div>}
+            </div>
           )}
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -236,8 +241,9 @@ export default function DataTable<T extends object>({
               {actions}
             </div>
 
-            {(onSearchChange || searchFields) && (
+            {(onSearchChange || searchFields || toolbarRight) && (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                {toolbarRight}
                 {onSearchChange && (
                   <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                     Search
@@ -273,9 +279,9 @@ export default function DataTable<T extends object>({
 
       <div className="mx-4 mb-4 mt-2 rounded-lg overflow-hidden border border-gray-100 dark:border-white/[0.05]">
         <div className="max-w-full overflow-x-auto">
-        <div style={{ minWidth }}>
+        <div style={{ minWidth: !isLoading && data.length === 0 ? "100%" : minWidth }}>
           <Table>
-            <TableHeader className="border-b border-brand-100 dark:border-brand-500/20">
+            {(isLoading || data.length > 0) && <TableHeader className="border-b border-brand-100 dark:border-brand-500/20">
               <TableRow>
                 {columns.map((column) => (
                   <TableCell
@@ -309,7 +315,7 @@ export default function DataTable<T extends object>({
                   </TableCell>
                 ))}
               </TableRow>
-            </TableHeader>
+            </TableHeader>}
 
             <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
               {isLoading &&

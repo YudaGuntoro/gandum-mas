@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { getApiBaseUrl } from "@/lib/api";
 import React, { useEffect, useState } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
 import { clearAuthSession, getStoredUser } from "@/lib/auth";
@@ -96,9 +96,26 @@ export default function UserDropdown() {
           </span>
         </div>
 
-        <Link
-          href="/signin"
-          onClick={clearAuthSession}
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const response = await fetch(
+                `${getApiBaseUrl()}/api/auth/logout`,
+                {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "X-Requested-With": "XMLHttpRequest" },
+                },
+              );
+              if (!response.ok && response.status !== 401)
+                throw new Error("Logout failed");
+              clearAuthSession();
+              window.location.href = "/signin";
+            } catch {
+              window.alert("Sign out failed. Check your connection and try again.");
+            }
+          }}
           className="mt-4 flex items-center gap-3 rounded-lg border-t border-gray-200 px-3 py-3 font-medium text-gray-700 group text-theme-sm hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-300"
         >
           <svg
@@ -117,7 +134,7 @@ export default function UserDropdown() {
             />
           </svg>
           Sign out
-        </Link>
+        </button>
       </Dropdown>
     </div>
   );

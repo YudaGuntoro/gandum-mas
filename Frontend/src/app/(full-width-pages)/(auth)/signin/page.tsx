@@ -2,8 +2,8 @@ import SignInPage from "@/auth/SignInPage";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Sign In | Production Control Monitoring System",
-  description: "Production Control Monitoring System sign in",
+  title: "Sign In | Gandum Mas Kencana",
+  description: "Gandum Mas Kencana sign in",
 };
 
 export const dynamic = "force-dynamic";

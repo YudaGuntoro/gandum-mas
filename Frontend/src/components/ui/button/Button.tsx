@@ -37,7 +37,8 @@ const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
-      className={`inline-flex items-center justify-center font-medium gap-2 rounded-lg transition ${className} ${
+      type="button"
+      className={`inline-flex min-h-11 shrink-0 items-center justify-center font-medium gap-2 rounded-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${className} ${
         sizeClasses[size]
       } ${variantClasses[variant]} ${
         disabled ? "cursor-not-allowed opacity-50" : ""
@@ -45,9 +46,9 @@ const Button: React.FC<ButtonProps> = ({
       onClick={onClick}
       disabled={disabled}
     >
-      {startIcon && <span className="flex items-center">{startIcon}</span>}
+      {startIcon && <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center [&>svg]:size-full [&>svg]:shrink-0">{startIcon}</span>}
       {children}
-      {endIcon && <span className="flex items-center">{endIcon}</span>}
+      {endIcon && <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center [&>svg]:size-full [&>svg]:shrink-0">{endIcon}</span>}
     </button>
   );
 };

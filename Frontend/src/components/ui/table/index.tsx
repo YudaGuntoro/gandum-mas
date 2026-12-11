@@ -46,7 +46,7 @@ const TableHeader: React.FC<TableHeaderProps> = ({
 }) => {
   return (
     <thead
-      className={`bg-[#0799c9] text-white dark:bg-[#0799c9] dark:text-white ${className ?? ""
+      className={`bg-[#172a40] text-white dark:bg-[#172a40] dark:text-white ${className ?? ""
         }`}
       {...props}
     >

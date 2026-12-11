@@ -2,42 +2,61 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import YkkBrand from "@/components/brand/YkkBrand";
+import GandumBrand from "@/components/brand/GandumBrand";
 import { useSidebar } from "../context/SidebarContext";
 import {
   ChevronDownIcon,
   HorizontaLDots,
 } from "../icons/index";
 import { NavItem, navItems } from "./navItems";
+import { getApiBaseUrl } from "@/lib/api";
 
 const AppSidebar: React.FC = () => {
-  const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
+  const { isExpanded, isMobileOpen, isHovered, setIsHovered, toggleMobileSidebar } = useSidebar();
   const pathname = usePathname();
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let latest = 0;
+    async function refresh() {
+      const sequence = ++latest;
+      try {
+        const response = await fetch(`${getApiBaseUrl()}/api/oee/approvals/pending-count`, { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest" }, signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to load approval count");
+        const data = await response.json() as { count: number };
+        if (!controller.signal.aborted && sequence === latest && Number.isInteger(data.count) && data.count >= 0) setPendingCount(data.count);
+      } catch { if (!controller.signal.aborted && sequence === latest) setPendingCount(null); }
+    }
+    void refresh();
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30000);
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("approval-count-changed", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("approval-count-changed", refresh); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", onVisible); };
+  }, [pathname]);
   const isActive = (path: string) => path === pathname;
   const canShowSubmenu = isExpanded || isHovered || isMobileOpen;
   const activeSubmenuName =
     navItems.find((nav) =>
       nav.subItems?.some((subItem) => subItem.path === pathname)
     )?.name ?? null;
-  const [openSubmenu, setOpenSubmenu] = useState<string | null>(
-    activeSubmenuName
-  );
-
-  useEffect(() => {
-    setOpenSubmenu(activeSubmenuName);
-  }, [activeSubmenuName]);
+  const [submenu, setSubmenu] = useState<{ path: string; name: string | null }>({ path: pathname, name: activeSubmenuName });
+  const openSubmenu = submenu.path === pathname ? submenu.name : activeSubmenuName;
 
   const handleSubmenuToggle = (name: string) => {
-    setOpenSubmenu((current) => (current === name ? null : name));
+    setSubmenu({ path: pathname, name: openSubmenu === name ? null : name });
   };
 
   const renderMenuItems = (navItems: NavItem[]) => (
-    <ul className="flex flex-col gap-4">
+    <ul className="flex flex-col gap-2">
       {navItems.map((nav) => (
         <li key={nav.name}>
           {nav.subItems ? (
             <>
               <button
+                aria-label={nav.name}
+                aria-expanded={openSubmenu === nav.name}
                 onClick={() => handleSubmenuToggle(nav.name)}
                 className={`menu-item group ${openSubmenu === nav.name
                   ? "menu-item-active"
@@ -48,7 +67,7 @@ const AppSidebar: React.FC = () => {
                   }`}
               >
                 <span
-                  className={`${openSubmenu === nav.name
+                  className={`menu-item-icon ${openSubmenu === nav.name
                     ? "menu-item-icon-active"
                     : "menu-item-icon-inactive"
                     }`}
@@ -60,7 +79,7 @@ const AppSidebar: React.FC = () => {
                 )}
                 {canShowSubmenu && (
                   <ChevronDownIcon
-                    className={`ml-auto h-5 w-5 transition-transform duration-200 ${openSubmenu === nav.name
+                    className={`ml-auto h-5 w-5 shrink-0 transition-transform duration-200 ${openSubmenu === nav.name
                       ? "rotate-180 text-brand-500"
                       : ""
                       }`}
@@ -78,6 +97,8 @@ const AppSidebar: React.FC = () => {
                       <li key={subItem.name}>
                         <Link
                           href={subItem.path}
+                          onClick={() => { if (isMobileOpen) toggleMobileSidebar(); }}
+                          aria-current={isActive(subItem.path) ? "page" : undefined}
                           className={`menu-dropdown-item ${isActive(subItem.path)
                             ? "menu-dropdown-item-active"
                             : "menu-dropdown-item-inactive"
@@ -94,13 +115,17 @@ const AppSidebar: React.FC = () => {
           ) : (
             <Link
               href={nav.path || "#"}
+              onClick={() => { if (isMobileOpen) toggleMobileSidebar(); }}
+              aria-current={nav.path && isActive(nav.path) ? "page" : undefined}
+              aria-label={nav.path === "/approvals" && pendingCount ? `${nav.name}: ${pendingCount} ${pendingCount === 1 ? "report" : "reports"} awaiting approval` : nav.name}
+              title={nav.path === "/approvals" && pendingCount ? `${pendingCount} ${pendingCount === 1 ? "report" : "reports"} awaiting approval` : nav.name}
               className={`menu-item group ${nav.path && isActive(nav.path)
                 ? "menu-item-active"
                 : "menu-item-inactive"
-                }`}
+                } ${!canShowSubmenu && nav.path === "/approvals" ? "lg:flex-col lg:gap-0" : ""}`}
             >
               <span
-                className={`${nav.path && isActive(nav.path)
+                className={`menu-item-icon ${nav.path && isActive(nav.path)
                   ? "menu-item-icon-active"
                   : "menu-item-icon-inactive"
                   }`}
@@ -110,6 +135,7 @@ const AppSidebar: React.FC = () => {
               {canShowSubmenu && (
                 <span className={`menu-item-text`}>{nav.name}</span>
               )}
+              {nav.path === "/approvals" && pendingCount != null && pendingCount > 0 && <span aria-hidden="true" className={`${canShowSubmenu ? "ml-auto min-h-8 gap-1.5 px-2 py-1 text-base" : "justify-center gap-1 pt-1 text-xs"} inline-flex shrink-0 animate-[approval-blink_1s_ease-in-out_infinite] items-center rounded-lg font-bold text-red-600 motion-reduce:animate-none dark:text-red-400`}><svg viewBox="0 0 24 24" className={`${canShowSubmenu ? "size-6" : "size-4"} shrink-0`} fill="currentColor"><path d="M10.3 3.5a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3l8-14ZM12 8a.9.9 0 0 0-.9.9v4.8a.9.9 0 1 0 1.8 0V8.9A.9.9 0 0 0 12 8Zm0 9.2a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2Z" fillRule="evenodd" clipRule="evenodd" /></svg><span>{pendingCount > 99 ? "99+" : pendingCount}</span></span>}
             </Link>
           )}
         </li>
@@ -119,7 +145,7 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200 
+      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-5 left-0 bg-gradient-to-b from-orange-50 via-white to-white dark:from-gray-900 dark:via-gray-900 dark:to-gray-900 dark:border-gray-800 text-gray-900 h-[calc(100dvh-4rem)] lg:h-dvh transition-all duration-300 ease-in-out z-50 border-r border-orange-100
         ${isExpanded || isMobileOpen
           ? "w-[290px]"
           : isHovered
@@ -138,16 +164,16 @@ const AppSidebar: React.FC = () => {
         <Link href="/" className="sidebar-brand-link flex items-center gap-3">
           <span className="sidebar-brand-motion flex items-center gap-4">
             {isExpanded || isHovered || isMobileOpen ? (
-              <YkkBrand compact />
+              <GandumBrand compact sidebar />
             ) : (
-              <YkkBrand compact showTitle={false} />
+              <GandumBrand compact showTitle={false} />
             )}
           </span>
         </Link>
       </div>
-      <div className="flex flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
+      <div className="min-h-0 flex-1 flex flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
         <nav className="mb-6">
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
             <div>
               <h2
                 className={`mb-4 text-xs uppercase flex leading-[20px] text-gray-400 ${!isExpanded && !isHovered

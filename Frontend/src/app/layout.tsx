@@ -7,15 +7,11 @@ import { ToastProvider } from '@/context/ToastContext';
 
 export const metadata: Metadata = {
   title: {
-    default: "Production Control Monitoring System",
-    template: "%s | Production Control Monitoring System",
+    default: "Gandum Mas Kencana",
+    template: "%s | Gandum Mas Kencana",
   },
-  description: "Production Control Monitoring System for PT YKK AP Indonesia",
-  icons: {
-    apple: "/icon.png?v=ykk-ap",
-    icon: "/icon.png?v=ykk-ap",
-    shortcut: "/favicon.ico?v=ykk-ap",
-  },
+  description: "Gandum Mas Overall Equipment Effectiveness",
+
 };
 
 export default function RootLayout({

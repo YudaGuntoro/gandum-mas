@@ -39,18 +39,18 @@
   --color-white: #ffffff;
   --color-black: #101828;
 
-  --color-brand-25: #f3fcff;
-  --color-brand-50: #e8f9fe;
-  --color-brand-100: #cef2fc;
-  --color-brand-200: #9ee6f8;
-  --color-brand-300: #5fd3f1;
-  --color-brand-400: #25b9e2;
-  --color-brand-500: #0799c9;
-  --color-brand-600: #087ea4;
-  --color-brand-700: #0b6685;
-  --color-brand-800: #10546d;
-  --color-brand-900: #11465c;
-  --color-brand-950: #062e3e;
+  --color-brand-25: #fffaf5;
+  --color-brand-50: #fff4e8;
+  --color-brand-100: #ffe5cc;
+  --color-brand-200: #ffcb99;
+  --color-brand-300: #ffa85c;
+  --color-brand-400: #f78b2d;
+  --color-brand-500: #d85e00;
+  --color-brand-600: #b94d00;
+  --color-brand-700: #963c00;
+  --color-brand-800: #7b3308;
+  --color-brand-900: #652d0c;
+  --color-brand-950: #3a1604;
 
   --color-blue-light-25: #f5fbff;
   --color-blue-light-50: #f0f9ff;
@@ -194,7 +194,7 @@
 }
 
 @utility menu-item {
-  @apply relative flex items-center w-full gap-3 px-3 py-2 font-medium rounded-lg text-theme-sm;
+  @apply relative flex items-center w-full min-h-11 gap-3 px-3 py-2 font-medium rounded-lg text-theme-sm;
 }
 
 @utility menu-item-active {
@@ -206,7 +206,7 @@
 }
 
 @utility menu-item-icon {
-  @apply text-gray-500 group-hover:text-gray-700 dark:text-gray-400;
+  @apply inline-flex size-5 shrink-0 items-center justify-center text-gray-500 group-hover:text-gray-700 dark:text-gray-400;
 }
 
 @utility menu-item-icon-active {
@@ -859,9 +859,9 @@ span.flatpickr-weekday,
   }
 }
 
-/* Production Control global contrast and table header polish */
+/* Gandum Mas OEE global contrast and table header polish */
 :where(table thead, table thead tr, table thead th, table thead td) {
-  background-color: #0799c9 !important;
+  background-color: #172a40 !important;
   color: #ffffff !important;
 }
 
@@ -902,4 +902,9 @@ table thead td:last-child {
 
 .dark button:disabled {
   opacity: 0.9;
+}
+
+@keyframes approval-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
 }
