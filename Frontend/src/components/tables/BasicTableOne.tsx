@@ -122,31 +122,31 @@ export default function BasicTableOne() {
               <TableRow>
                 <TableCell
                   isHeader
-                  className="px-5 py-3 font-semibold text-white text-start text-theme-xs"
+                  className="px-5 py-3 font-semibold text-white text-center text-theme-xs"
                 >
                   User
                 </TableCell>
                 <TableCell
                   isHeader
-                  className="px-5 py-3 font-semibold text-white text-start text-theme-xs"
+                  className="px-5 py-3 font-semibold text-white text-center text-theme-xs"
                 >
                   Project Name
                 </TableCell>
                 <TableCell
                   isHeader
-                  className="px-5 py-3 font-semibold text-white text-start text-theme-xs"
+                  className="px-5 py-3 font-semibold text-white text-center text-theme-xs"
                 >
                   Team
                 </TableCell>
                 <TableCell
                   isHeader
-                  className="px-5 py-3 font-semibold text-white text-start text-theme-xs"
+                  className="px-5 py-3 font-semibold text-white text-center text-theme-xs"
                 >
                   Status
                 </TableCell>
                 <TableCell
                   isHeader
-                  className="px-5 py-3 font-semibold text-white text-start text-theme-xs"
+                  className="px-5 py-3 font-semibold text-white text-center text-theme-xs"
                 >
                   Budget
                 </TableCell>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import PrinterService, {
   Printer,
@@ -19,18 +19,17 @@ type PrinterFormData = Omit<PrinterPayload, "port"> & {
   port: string;
 };
 
-const initialFormData: PrinterFormData = {
-  name: "",
-  ipAddress: "",
-  port: "9100",
-  description: "",
-  isActive: true,
-};
+
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-export default function PrinterModal({
+export default function PrinterModal(props: PrinterModalProps) {
+  if (!props.isOpen) return null;
+  return <PrinterModalForm key={JSON.stringify(props.printer)} {...props} />;
+}
+
+function PrinterModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -38,27 +37,7 @@ export default function PrinterModal({
 }: PrinterModalProps) {
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] =
-    useState<PrinterFormData>(initialFormData);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (printer) {
-      setFormData({
-        name: printer.name || "",
-        ipAddress: printer.ipAddress || "",
-        port: String(printer.port || ""),
-        description: printer.description || "",
-        isActive: printer.isActive ?? true,
-      });
-      return;
-    }
-
-    setFormData(initialFormData);
-  }, [isOpen, printer]);
+  const [formData, setFormData] = useState<PrinterFormData>(() => ({ name: printer?.name || "", ipAddress: printer?.ipAddress || "", port: printer ? String(printer.port || "") : "9100", description: printer?.description || "", isActive: printer?.isActive ?? true }));
 
   const handleChange = (
     event: React.ChangeEvent<

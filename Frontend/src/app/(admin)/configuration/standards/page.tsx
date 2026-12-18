@@ -1,2 +1,2 @@
 import { redirect } from "next/navigation";
-export default function Page() { redirect("/planner/downtime"); }
+export default function Page() { redirect("/maintenance/downtime"); }

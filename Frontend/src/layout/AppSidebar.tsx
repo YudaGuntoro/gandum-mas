@@ -10,10 +10,13 @@ import {
 } from "../icons/index";
 import { NavItem, navItems } from "./navItems";
 import { getApiBaseUrl } from "@/lib/api";
+import { pathAllowed, usePageAccess } from "@/lib/pageAccess";
 
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered, toggleMobileSidebar } = useSidebar();
   const pathname = usePathname();
+  const { access } = usePageAccess(pathname || "/");
+  const visibleNav = access ? navItems.map(item => item.subItems ? { ...item, subItems: item.subItems.filter(sub => pathAllowed(sub.path, access)) } : item).filter(item => item.subItems ? item.subItems.length > 0 : !!item.path && pathAllowed(item.path, access)) : [];
   const [pendingCount, setPendingCount] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -38,7 +41,7 @@ const AppSidebar: React.FC = () => {
   const isActive = (path: string) => path === pathname;
   const canShowSubmenu = isExpanded || isHovered || isMobileOpen;
   const activeSubmenuName =
-    navItems.find((nav) =>
+    visibleNav.find((nav) =>
       nav.subItems?.some((subItem) => subItem.path === pathname)
     )?.name ?? null;
   const [submenu, setSubmenu] = useState<{ path: string; name: string | null }>({ path: pathname, name: activeSubmenuName });
@@ -89,7 +92,7 @@ const AppSidebar: React.FC = () => {
 
               {canShowSubmenu && (
                 <div
-                  className={`overflow-hidden transition-all duration-300 ${openSubmenu === nav.name ? "max-h-96" : "max-h-0"
+                  className={`overflow-hidden transition-all duration-300 ${openSubmenu === nav.name ? "max-h-[640px]" : "max-h-0"
                     }`}
                 >
                   <ul className="mt-2 ml-9 space-y-1">
@@ -187,7 +190,7 @@ const AppSidebar: React.FC = () => {
                   <HorizontaLDots />
                 )}
               </h2>
-              {renderMenuItems(navItems)}
+              {renderMenuItems(visibleNav)}
             </div>
           </div>
         </nav>

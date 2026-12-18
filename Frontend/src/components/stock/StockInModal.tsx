@@ -162,7 +162,12 @@ function PartSearchSelect({
   );
 }
 
-export default function StockInModal({
+export default function StockInModal(props: StockInModalProps) {
+  if (!props.isOpen) return null;
+  return <StockInModalForm key={JSON.stringify(props.stockIn)} {...props} />;
+}
+
+function StockInModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -172,35 +177,7 @@ export default function StockInModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { data: parts, isLoading: isLoadingParts } = useParts({ limit: 1000 });
 
-  const [formData, setFormData] = useState({
-    partId: 0,
-    supplyQty: 0,
-    supplyDate: new Date().toISOString(),
-    receiptQty: 0,
-    receiptDate: new Date().toISOString(),
-  });
-
-  useEffect(() => {
-    if (isOpen) {
-      if (stockIn) {
-        setFormData({
-          partId: stockIn.partId,
-          supplyQty: stockIn.supplyQty,
-          supplyDate: stockIn.supplyDate,
-          receiptQty: stockIn.receiptQty,
-          receiptDate: stockIn.receiptDate,
-        });
-      } else {
-        setFormData({
-          partId: 0,
-          supplyQty: 0,
-          supplyDate: new Date().toISOString(),
-          receiptQty: 0,
-          receiptDate: new Date().toISOString(),
-        });
-      }
-    }
-  }, [isOpen, stockIn]);
+  const [formData, setFormData] = useState(() => ({ partId: stockIn?.partId ?? 0, supplyQty: stockIn?.supplyQty ?? 0, supplyDate: stockIn?.supplyDate ?? new Date().toISOString(), receiptQty: stockIn?.receiptQty ?? 0, receiptDate: stockIn?.receiptDate ?? new Date().toISOString() }));
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>

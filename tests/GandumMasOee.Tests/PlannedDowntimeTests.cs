@@ -61,4 +61,42 @@ public class PlannedDowntimeTests
         var overlapping = new[] { new BreakSchedule { Name = "A", StartTime = "23:00", EndTime = "23:30" }, new BreakSchedule { Name = "B", StartTime = "23:15", EndTime = "23:45" } };
         Assert.False(ShiftTimes.TryScheduleBreaks(date, shift, overlapping, out _));
     }
+    [Fact]
+    public async Task CreatesPlanAndDowntimeTogetherAndCountsBreakOverlapOnce()
+    {
+        await using var db = await Database(); var date = new DateTime(2026, 12, 10);
+        var entries = new List<ScheduleDowntimeInput> { new(1, date.AddDays(1).AddHours(1).AddMinutes(30), date.AddDays(1).AddHours(2).AddMinutes(30), "Cleaning") };
+        var plan = await new WorkflowRepository(db).CreateSchedule(new(date, 1, 1, 1, 0, false, null, null, true, PlannedDowntimes: entries), "admin");
+        Assert.Equal(390, plan.PlannedMinutes);
+        Assert.Equal("Cleaning", (await db.PlannedDowntimes.SingleAsync()).Reason);
+    }
+    [Fact]
+    public async Task InvalidDowntimeDoesNotCreatePlanOrDowntime()
+    {
+        await using var db = await Database(); var date = new DateTime(2026, 12, 10);
+        var entries = new List<ScheduleDowntimeInput> { new(1, date.AddHours(23), date.AddDays(1), "Cleaning"), new(1, date.AddHours(23).AddMinutes(30), date.AddDays(1).AddMinutes(30), "Overlap") };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new WorkflowRepository(db).CreateSchedule(new(date, 1, 1, 1, 0, false, null, null, true, PlannedDowntimes: entries), "admin"));
+        Assert.Empty(await db.Plans.ToListAsync()); Assert.Empty(await db.PlannedDowntimes.ToListAsync());
+    }
+    [Fact]
+    public async Task DraftPlanCanBeEditedAndDeletedWithoutDeletingPlannedDowntime()
+    {
+        await using var db = await Database(); var date = new DateTime(2026, 12, 10); var repo = new WorkflowRepository(db);
+        var input = new ScheduleInput(date, 1, 1, 1, 0, false, "initial", null, true, PlannedDowntimes: [new(1, date.AddHours(23), date.AddHours(23).AddMinutes(30), "Cleaning")]);
+        var plan = await repo.CreateSchedule(input, "admin"); var id = plan.Id;
+        await repo.UpdateSchedule(id, input with { Reason = "updated", PlannedDowntimes = null }, "admin");
+        Assert.Equal("updated", (await db.Schedules.SingleAsync()).Reason); Assert.Equal(390, plan.PlannedMinutes);
+        await repo.DeleteSchedule(id);
+        Assert.Empty(await db.Plans.ToListAsync()); Assert.Single(await db.PlannedDowntimes.ToListAsync());
+    }
+    [Fact]
+    public async Task PlanWithRecordedDowntimeCannotBeEditedOrDeleted()
+    {
+        await using var db = await Database(); var date = new DateTime(2026, 12, 10); var repo = new WorkflowRepository(db);
+        var input = new ScheduleInput(date, 1, 1, 1, 0, false, null, null, true);
+        var plan = await repo.CreateSchedule(input, "admin");
+        db.Downtimes.Add(new Downtime { PlanId = plan.Id, DowntimeTypeId = 1, StartAt = date.AddHours(22), EndAt = date.AddHours(23), Reason = "Issue" }); await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.UpdateSchedule(plan.Id, input, "admin"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.DeleteSchedule(plan.Id));
+    }
 }

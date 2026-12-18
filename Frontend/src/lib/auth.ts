@@ -41,5 +41,5 @@ export function hasValidAuthSession() {
 }
 export function redirectToSignIn() {
   if (typeof window !== "undefined")
-    window.location.href = `/signin?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+    window.location.replace(new URL(`/signin?next=${encodeURIComponent(window.location.pathname + window.location.search)}`, window.location.origin).href);
 }

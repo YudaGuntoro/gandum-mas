@@ -48,6 +48,7 @@ type DataTableProps<T extends object> = {
   minWidth?: string;
   onLimitChange?: (limit: number) => void;
   onPageChange?: (page: number) => void;
+  onRowClick?: (row: T) => void;
   onSearchChange?: (value: string) => void;
   onSearchFieldChange?: (value: string) => void;
   onSortChange?: (key: string, direction: DataTableSortDirection) => void;
@@ -60,6 +61,7 @@ type DataTableProps<T extends object> = {
   sortDirection?: DataTableSortDirection;
   sortKey?: string;
   title?: string;
+  description?: string;
 };
 
 const alignClasses = {
@@ -154,6 +156,7 @@ export default function DataTable<T extends object>({
   minWidth = "720px",
   onLimitChange,
   onPageChange,
+  onRowClick,
   onSearchChange,
   onSearchFieldChange,
   onSortChange,
@@ -166,6 +169,7 @@ export default function DataTable<T extends object>({
   sortDirection,
   sortKey,
   title,
+  description,
 }: DataTableProps<T>) {
   const normalizedSearchValue = searchValue ?? "";
   const [localSearchValue, setLocalSearchValue] = useState(normalizedSearchValue);
@@ -211,7 +215,7 @@ export default function DataTable<T extends object>({
         <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
           {title && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">{title}</h3>
+              <div><h3 className="text-base font-semibold text-gray-800 dark:text-white/90">{title}</h3>{description && <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{description}</p>}</div>
               {titleActions && <div className="flex flex-wrap items-center gap-3">{titleActions}</div>}
             </div>
           )}
@@ -287,9 +291,7 @@ export default function DataTable<T extends object>({
                   <TableCell
                     key={column.key}
                     isHeader
-                    className={`px-5 py-3 text-theme-xs font-semibold text-white ${
-                      alignClasses[column.align ?? "left"]
-                    } ${column.headerClassName ?? ""}`}
+                    className={`px-5 py-3 text-theme-xs font-semibold text-white text-center ${column.headerClassName ?? ""}`}
                   >
                     {column.sortable && onSortChange ? (
                       <button
@@ -354,7 +356,11 @@ export default function DataTable<T extends object>({
               {!isLoading &&
                 !error &&
                 data.map((row, index) => (
-                  <TableRow key={getRowKey(row, index, rowKey)}>
+                  <TableRow key={getRowKey(row, index, rowKey)}
+                    className={onRowClick ? "cursor-pointer hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-500 dark:hover:bg-gray-800/50" : undefined}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onClick={onRowClick ? event => { if (!(event.target as HTMLElement).closest("button, a, input, select, textarea")) onRowClick(row); } : undefined}
+                    onKeyDown={onRowClick ? event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onRowClick(row); } } : undefined}>
                     {columns.map((column) => {
                       const value = getColumnValue(row, column);
 
@@ -388,7 +394,7 @@ export default function DataTable<T extends object>({
           {onPageChange && (
             <div className="flex items-center gap-2">
               <button
-                className="rounded-lg border border-gray-300 px-3 py-2 font-medium text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+                className="rounded-lg border border-brand-400 px-3 py-2 font-medium text-brand-700 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/10"
                 disabled={currentPage <= 1 || isLoading}
                 onClick={() => onPageChange(currentPage - 1)}
                 type="button"
@@ -402,7 +408,7 @@ export default function DataTable<T extends object>({
                   className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-medium ${
                     page === currentPage
                       ? "border-brand-500 bg-brand-500 text-white"
-                      : "border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300"
+                      : "border-brand-400 text-brand-700 hover:bg-brand-50 dark:border-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/10"
                   }`}
                   disabled={isLoading}
                   onClick={() => onPageChange(page)}
@@ -413,7 +419,7 @@ export default function DataTable<T extends object>({
               ))}
 
               <button
-                className="rounded-lg border border-gray-300 px-3 py-2 font-medium text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+                className="rounded-lg border border-brand-400 px-3 py-2 font-medium text-brand-700 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/10"
                 disabled={currentPage >= totalPage || isLoading}
                 onClick={() => onPageChange(currentPage + 1)}
                 type="button"

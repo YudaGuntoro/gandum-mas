@@ -1,0 +1,12 @@
+﻿"use client";
+import { useEffect, useState } from "react";
+import { Modal } from "@/components/ui/modal";
+import RepairGuides from "./RepairGuides";
+import { Button, Notice, request } from "./shared";
+
+type Part = { id: number; name: string };
+export default function PartGuideSelector({ machineId, machineName, onClose }: { machineId: number; machineName: string; onClose: () => void }) {
+  const [parts, setParts] = useState<Part[]>([]); const [selected, setSelected] = useState<Part | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
+  useEffect(() => { const abort = new AbortController(); request<Part[]>(`/machine-parts/${machineId}`, "GET", undefined, abort.signal).then(setParts).catch(e => { if (!abort.signal.aborted) setError(e instanceof Error ? e.message : "Unable to load parts."); }).finally(() => { if (!abort.signal.aborted) setLoading(false); }); return () => abort.abort(); }, [machineId]);
+  return <><Modal isOpen onClose={() => { if (!selected) onClose(); }} showCloseButton={false} className="mx-4 max-h-[90vh] max-w-lg overflow-y-auto p-6 sm:p-7"><div role="dialog" aria-modal="true" aria-labelledby="part-guides-title" className="space-y-5"><div><h2 id="part-guides-title" className="text-lg font-semibold">Spare part guides</h2><p className="mt-1 text-sm text-gray-500">{machineName}</p></div><p className="text-sm text-gray-500">Select a part to view its repair guides.</p>{error && <Notice error>{error}</Notice>}{loading ? <p className="text-sm text-gray-500">Loading parts...</p> : parts.length === 0 ? <p className="text-sm text-gray-500">No parts are registered for this machine.</p> : <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700">{parts.map(part => <li key={part.id}><button type="button" onClick={() => setSelected(part)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-gray-800 hover:bg-gray-50 dark:text-gray-100 dark:hover:bg-gray-800"><span>{part.name}</span><span aria-hidden="true" className="text-brand-600">&#8250;</span></button></li>)}</ul>}<div className="flex justify-end"><Button size="sm" variant="outline" onClick={onClose}>Close</Button></div></div></Modal>{selected && <RepairGuides machineId={machineId} partId={selected.id} partName={selected.name} onClose={() => setSelected(null)} />}</>;
+}

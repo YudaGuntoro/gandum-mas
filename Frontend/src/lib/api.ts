@@ -1,3 +1,4 @@
+import { readResponseBody, responseMessage } from "./httpResponse";
 import type { ApiResponse } from "./types";
 import { clearAuthSession, redirectToSignIn } from "./auth";
 
@@ -31,8 +32,6 @@ export async function apiRequest<T>(
     credentials: "include",
     headers,
   });
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as ApiResponse<T>) : null;
 
   if (response.status === 401) {
     clearAuthSession();
@@ -44,9 +43,12 @@ export async function apiRequest<T>(
     }
   }
 
+  const data = await readResponseBody(response);
+  const payload = data as ApiResponse<T> | null;
+
   if (!response.ok || payload?.success === false) {
     throw new Error(
-      payload?.message || `Request failed with status ${response.status}`,
+      responseMessage(data, response.status),
     );
   }
 

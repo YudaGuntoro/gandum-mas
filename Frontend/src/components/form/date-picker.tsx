@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef } from 'react';
 import flatpickr from 'flatpickr';
 import 'flatpickr/dist/flatpickr.css';
@@ -12,7 +14,7 @@ type PropsType = {
   id: string;
   mode?: "single" | "multiple" | "range" | "time";
   onChange?: Hook | Hook[];
-  defaultDate?: DateOption;
+  defaultDate?: DateOption | DateOption[];
   label?: string;
   placeholder?: string;
   enableTime?: boolean;
@@ -24,6 +26,8 @@ type PropsType = {
   altInput?: boolean;
   altFormat?: string;
   disabled?: boolean;
+  minDate?: string;
+  maxDate?: string;
 };
 
 export default function DatePicker({
@@ -42,6 +46,8 @@ export default function DatePicker({
   altInput,
   altFormat,
   disabled = false,
+  minDate,
+  maxDate,
 }: PropsType) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pickerRef = useRef<Instance | null>(null);
@@ -59,6 +65,8 @@ export default function DatePicker({
       mode: mode || "single",
       static: false,
       monthSelectorType: "static",
+      prevArrow: '<svg class="stroke-current" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      nextArrow: '<svg class="stroke-current" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M7.5 15L12.5 10L7.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
       dateFormat: resolvedDateFormat,
       onChange: (dates, text, instance) => {
         const callbacks = onChangeRef.current;
@@ -66,6 +74,8 @@ export default function DatePicker({
         else callbacks?.(dates, text, instance);
       },
       enableTime,
+      minDate,
+      maxDate,
       time_24hr: true,
       allowInput: true,
       altInput,
@@ -78,7 +88,7 @@ export default function DatePicker({
       flatPickr.destroy();
       pickerRef.current = null;
     };
-  }, [mode, id, resolvedDateFormat, enableTime, altInput, altFormat]);
+  }, [mode, id, resolvedDateFormat, enableTime, altInput, altFormat, minDate, maxDate]);
 
   useEffect(() => {
     const picker = pickerRef.current;

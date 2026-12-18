@@ -18,18 +18,17 @@ interface ProcessModalProps {
 
 type ProcessFormData = ProcessPayload;
 
-const initialFormData: ProcessFormData = {
-  code: "",
-  name: "",
-  description: "",
-  isActive: true,
-  parameterIds: [],
-};
+
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-export default function ProcessModal({
+export default function ProcessModal(props: ProcessModalProps) {
+  if (!props.isOpen) return null;
+  return <ProcessModalForm key={JSON.stringify(props.process)} {...props} />;
+}
+
+function ProcessModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -37,29 +36,9 @@ export default function ProcessModal({
 }: ProcessModalProps) {
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isLoadingParameters, setIsLoadingParameters] = useState(false);
+  const [isLoadingParameters, setIsLoadingParameters] = useState(true);
   const [parameters, setParameters] = useState<Parameter[]>([]);
-  const [formData, setFormData] =
-    useState<ProcessFormData>(initialFormData);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (process) {
-      setFormData({
-        code: process.code || "",
-        name: process.name || "",
-        description: process.description || "",
-        isActive: process.isActive ?? true,
-        parameterIds: process.parameters?.map((parameter) => parameter.id) ?? [],
-      });
-      return;
-    }
-
-    setFormData(initialFormData);
-  }, [isOpen, process]);
+  const [formData, setFormData] = useState<ProcessFormData>(() => ({ code: process?.code || "", name: process?.name || "", description: process?.description || "", isActive: process?.isActive ?? true, parameterIds: process?.parameters?.map(parameter => parameter.id) ?? [] }));
 
   useEffect(() => {
     if (!isOpen) {
@@ -67,7 +46,6 @@ export default function ProcessModal({
     }
 
     const controller = new AbortController();
-    setIsLoadingParameters(true);
 
     ParameterService.getParameters(
       {
@@ -80,7 +58,7 @@ export default function ProcessModal({
       }
     )
       .then((result) => {
-        setParameters(result.data);
+        if (!controller.signal.aborted) setParameters(result.data);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {

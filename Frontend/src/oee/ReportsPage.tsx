@@ -17,7 +17,7 @@ export default function ReportsPage({ kind }: { kind: "downtime" | "quality" }) 
   }, [report.query, kind]);
   const current = events?.query === report.query ? events : null;
   const downs = current?.rows ?? [];
-  const columns: DataTableColumn<Row>[] = [...baseColumns,
+  const columns: DataTableColumn<Row>[] = [...baseColumns(report.masters),
     { key: "unit", header: "Unit", accessor: r => r.plan.unit },
     { key: "total", header: "Total", accessor: r => number(r.plan.totalCount) },
     { key: "good", header: "Good / OK", accessor: r => number(r.plan.goodCount) },
@@ -32,7 +32,7 @@ export default function ReportsPage({ kind }: { kind: "downtime" | "quality" }) 
   const totalLoss = losses.reduce((sum, [, minutes]) => sum + minutes, 0);
   return <Page title={kind === "quality" ? "Quality Report" : "Downtime Report"}>
     <ReportFilters report={report} showStatus />
-    <div className="flex justify-end"><ExportButton kind={kind} query={report.query} disabled={report.loading || !!report.error || (kind === "downtime" && (!current || !!current.error))} /></div>
+    <div className="flex justify-end"><ExportButton kind={kind} query={report.query} planningStyle disabled={report.loading || !!report.error || (kind === "downtime" && (!current || !!current.error))} /></div>
     {current?.error && <Notice error>{current.error}</Notice>}
     {!report.loading && (kind === "quality" || current) && <ReportCharts kind={kind} rows={report.rows} downs={downs} masters={report.masters} />}
     {kind === "downtime" && <ComponentCard title="Top OEE Losses" desc="Verified stops that reduce run time.">

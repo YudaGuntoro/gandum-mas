@@ -1,5 +1,9 @@
 # Gandum Mas OEE
 
+## Audit 18 Desember 2026
+
+Hasil audit, perbaikan, bukti pengujian, dan batas verifikasi tersedia di [laporan audit](docs/AUDIT-2026-12-18.md). Gunakan [panduan deployment](DEPLOYMENT.md) untuk konfigurasi, pemeriksaan kesehatan, dan rollback. Status saat ini layak untuk verifikasi lokal/UAT; penggunaan produksi masih membutuhkan migrasi runtime yang didukung dan verifikasi infrastruktur tujuan.
+
 ## Pembaruan UI 11 Desember 2026
 
 UI tetap menggunakan bahasa Inggris. Alur utama: Planning → Operator Workstation → Production Results → Approvals. Pengiriman laporan tersedia di Production Results; detail perhitungan bersifat baca saja. Riwayat persetujuan berada di tab History pada Approvals. OEE Performance dan Summary Production digabung menjadi OEE Report, dengan grafik, hasil per shift, detail perhitungan, dan ekspor Excel. URL laporan lama diarahkan ke halaman penggantinya.
@@ -16,7 +20,7 @@ Aplikasi pengembangan untuk mencatat rencana shift, produksi, kualitas dan downt
 
 ## Persyaratan
 
-- .NET SDK 8 atau lebih baru, Node.js 20+, Python 3 (untuk pembuatan akun), dan MySQL 8.
+- .NET SDK/runtime 8 untuk target kode saat ini, Node.js 22.6+ untuk runner tes, Python 3 (untuk pembuatan akun), dan MySQL 8. Target .NET 8 sudah melewati masa dukungan; lihat batas produksi di laporan audit.
 - Database dan user MySQL sendiri; jangan gunakan database lama.
 
 ## Persiapan database dan akun
@@ -57,11 +61,13 @@ Untuk database yang sudah ada, jalankan `database/20261211_downtime_machine_stat
 
 Untuk Planner dengan downtime terencana, jalankan `database/20261210_planned_downtime.sql` satu kali pada database yang sudah ada. Atur jam mulai istirahat pada setiap preset shift lama yang memiliki durasi istirahat. Buat Downtime Plan sebelum Production Plan pada mesin dan shift tersebut; waktu istirahat dan downtime yang beririsan hanya dikurangi satu kali. Production Plan yang sudah tersimpan mempertahankan nilai historisnya dan menolak tambahan Downtime Plan pada shift tersebut.
 
-Production Plan mendukung impor CSV hingga 100 rencana per file. Unduh template dari halaman Planner; tanggal menggunakan YYYY-MM-DD, nama mesin, shift, dan produk harus cocok tepat dengan master, dan OFF Production memerlukan Reason. Kolom Mode, Reason, dan Batch boleh dikosongkan untuk produksi biasa. Hasil ekspor CSV juga dapat digunakan sebagai sumber; Status dan waktu produksi pada file diabaikan, rencana baru dibuat sebagai draft dan waktu dihitung ulang. Impor bersifat satu transaksi: seluruh baris dibatalkan jika ada yang tidak valid atau sudah ada.
+Production Plan mendukung impor XLSX (maksimum 1 MB) hingga 100 rencana per file. Unduh template XLSX dari dialog Upload di halaman Planner; Excel dibuat dan dibaca menggunakan ClosedXML; tanggal menggunakan YYYY-MM-DD, nama mesin, shift, dan produk harus cocok tepat dengan master, dan OFF Production memerlukan Reason. Kolom Mode, Reason, dan Batch boleh dikosongkan untuk produksi biasa. Hasil ekspor XLSX juga dapat digunakan sebagai sumber; Status dan waktu produksi pada file diabaikan, rencana baru dibuat sebagai draft dan waktu dihitung ulang. Impor bersifat satu transaksi: seluruh baris dibatalkan jika ada yang tidak valid atau sudah ada.
 
 Untuk memilih beberapa break per shift, jalankan `database/20261210_break_schedules.sql` satu kali. Tambahkan jadwal di Configuration → Break schedules, lalu pilih jadwal pada Shift presets. Shift lama memakai konfigurasi istirahat sebelumnya sampai jadwal dipilih; waktu break disimpan sebagai snapshot saat Production Plan dibuat.
 
 Untuk status produksi selesai dan halaman Quality, jalankan `database/20261210_production_finished.sql` satu kali sebelum memperbarui API pada database lama. Laporan lama yang sudah diajukan untuk review ditandai selesai; semua plan draft perlu ditandai selesai oleh operator. Instalasi baru memakai skema `database/gandum_mas_oee.sql` yang sudah diperbarui.
+
+Untuk kolom POR (Production Order), jalankan `database/20261215_plan_production_order.sql` satu kali pada database lama sebelum memperbarui API. Nilai POR lama tetap kosong.
 
 Untuk nomor Lot yang terpisah dari Batch, jalankan `database/20261211_plan_lot_number.sql` satu kali pada database lama sebelum memperbarui API. Nomor Lot pada jadwal lama tetap kosong sampai tersedia dalam data sumber.
 
@@ -84,7 +90,29 @@ $env:NEXT_PUBLIC_API_BASE_URL = 'http://localhost:5241'
 npm run dev
 ```
 
-Buka `http://localhost:3000`. Masuk dengan akun yang dibuat. Tambahkan master mesin, shift, produk (siklus ideal dalam detik per satuan produk), dan jenis downtime, lalu buat rencana. Operator memasukkan produksi dan downtime; supervisor memverifikasi downtime dan menyetujui atau menolak laporan. Peran ADMIN, SUPERVISOR, OPERATOR, dan VIEWER berasal dari tabel users. Pembuatan akun/perubahan peran dilakukan oleh administrator database; belum ada UI manajemen pengguna.
+Buka `http://localhost:3000`. Masuk dengan akun yang dibuat. Tambahkan master mesin, shift, produk (siklus ideal dalam detik per satuan produk), dan jenis downtime, lalu buat rencana. Operator memasukkan produksi dan downtime; supervisor memverifikasi downtime dan menyetujui atau menolak laporan. Peran ADMIN, SUPERVISOR, OPERATOR, dan VIEWER berasal dari tabel users. Administrator dapat mengelola akun dan akses melalui Configuration ? Users dan Role Access.
+
+Untuk mengelompokkan klasifikasi penyebab kejadian mesin, jalankan `database/20261216_downtime_cause_groups.sql` satu kali pada database lama. Di Configuration ? Downtime Types, tetapkan grup untuk tiap jenis unplanned. Jenis tanpa grup tetap tersedia sebagai Other classifications; perubahan grup tidak mengubah pengaturan OEE.
+
+## Kejadian downtime dari mesin
+
+Jalankan `database/20261216_machine_downtime_events.sql` pada database yang sudah ada sebelum memperbarui API. Worker mesin belum disediakan. Setelah integrasi dan autentikasi worker disiapkan, kirim kejadian berhenti yang sudah selesai melalui `POST /api/oee/machine-downtime-events`, memakai kredensial API berperan ADMIN yang tersedia saat ini. Jangan gunakan kredensial browser bersama sebagai rancangan akhir integrasi; autentikasi dan identitas service khusus worker masih perlu dirancang sebelum deployment.
+
+Body JSON berisi `planId`, `externalId` (unik dan stabil untuk setiap kejadian, maksimal 150 karakter), `startAt`, dan `endAt` (waktu lokal pabrik tanpa offset, dalam jam shift plan). Pengiriman ulang dengan ID dan isi yang sama mengembalikan kejadian yang sudah ada; ID yang sama dengan isi berbeda ditolak. Operator Workstation memeriksa kejadian baru setiap 15 detik untuk plan terpilih. Operator memilih kategori unplanned dan mengisi alasan; konfirmasi langsung membuat downtime terverifikasi untuk OEE. Kategori menentukan apakah downtime mengurangi run time. Kejadian yang bertabrakan dengan break, planned downtime, atau downtime yang sudah tercatat ditolak saat dikonfirmasi dan memerlukan penanganan data sebelum dapat diproses. Tidak ada pembacaan mesin atau notifikasi ketika workstation tidak terbuka.
+
+## Users dan Role Access
+
+Untuk database lama, jalankan `database/20261216_role_access.sql` satu kali sebelum memperbarui aplikasi. Administrator mengelola akun, menonaktifkan akun, mengganti password dan menetapkan role melalui Configuration ? Users. Username tidak diubah agar referensi histori tetap utuh. Minimal satu admin aktif harus tersedia; perubahan role/status/password mencabut sesi pengguna yang terdampak. Admin tidak dapat mengubah role atau statusnya sendiri.
+
+Role Access mengatur halaman untuk setiap role. Role baru memilih basis Supervisor, Operator atau Viewer; hak tindakan tetap dibatasi oleh role dasar dan administrator memiliki akses penuh. Role bawaan dan role yang masih digunakan tidak dapat dihapus. Hak akses halaman ditegakkan di frontend dan untuk tindakan spesifik di API. Beberapa endpoint data ringkasan/master dipakai bersama oleh beberapa halaman, sehingga hak akses halaman bukan pemisahan data per mesin atau per laporan. Pengaturan awal role bawaan mempertahankan akses halaman seperti sebelumnya. Setiap perubahan akses memerlukan peninjauan admin; akun dengan akses Administrator dapat mengelola role dan pengguna.
+
+## Maintenance MTTR Form
+
+Pada database lama jalankan `database/20261216_maintenance_repairs.sql` sebelum memperbarui API. Akses Maintenance MTTR mengikuti halaman dan hak tindakan pada Role Access: Update mengizinkan tambah/ubah, Delete mengizinkan hapus, dan keduanya dapat diatur terpisah. Administrator memiliki akses penuh. Backend tetap menolak tindakan tanpa hak meskipun request dikirim langsung. Satu catatan perbaikan tersedia untuk setiap downtime mesin yang telah dikonfirmasi. Waktu perbaikan memakai waktu lokal pabrik tanpa offset dan dapat berakhir setelah downtime berakhir. Mengubah atau menghapus catatan perbaikan tidak menghapus downtime maupun kejadian mesin. Laporan MTTR menggunakan durasi perbaikan yang tercatat dan menampilkan jumlah catatannya.
+
+## MTBF dan MTTR per mesin
+
+Menu Reports ? MTBF & MTTR memakai kejadian unplanned yang berasal dari mesin dan sudah dikonfirmasi. Sampai worker dan klasifikasi failure tersedia, setiap kejadian mesin yang dikonfirmasi dipakai sebagai pendekatan failure; downtime manual tidak dihitung sebagai failure. MTBF = waktu operasi OEE / jumlah kejadian mesin terpilih. MTTR = total durasi perbaikan yang dicatat pada Maintenance ? MTTR Form / jumlah catatan perbaikan yang tersedia; kejadian tanpa catatan perbaikan tidak masuk pembagi. Waktu operasi adalah planned production time dikurangi semua downtime terverifikasi yang dihitung untuk OEE, bukan telemetri mesin. Plan OFF Production tidak disertakan; filter status default APPROVED. Tanpa kejadian, MTBF dan MTTR ditampilkan tidak tersedia.
 
 ## Perhitungan dan asumsi
 
@@ -98,13 +126,14 @@ Buka `http://localhost:3000`. Masuk dengan akun yang dibuat. Tambahkan master me
 ## Pengujian
 
 ```powershell
-dotnet test tests\GandumMasOee.Tests\GandumMasOee.Tests.csproj
+dotnet test tests\GandumMasOee.Tests\GandumMasOee.Tests.csproj -c Release
 cd Frontend
-npm run lint -- --quiet
+npm test
+npm run lint -- --max-warnings 0
 npm run build
 ```
 
-Lint penuh saat ini masih melaporkan aturan `react-hooks/set-state-in-effect` pada sejumlah komponen template lama setelah pembaruan konfigurasi ESLint. File OEE, login, sesi, dan konfigurasi keamanan yang diperbarui telah diperiksa secara terpisah.
+Lint penuh lulus tanpa error atau warning setelah perbaikan lifecycle enam form lama. `scripts/verify.ps1` menjalankan instalasi dependency dari lockfile, tes, lint, build, dan audit dependency produksi; jalankan saat proses frontend pengembangan berhenti agar instalasi tidak berbenturan dengan file yang sedang dipakai. Tambahkan `-MySqlIntegration` untuk pengujian MySQL sementara; prasyarat dan isolasinya dijelaskan di [panduan tes integrasi](tests/integration/README.md).
 
 Pengujian workbook otomatis memakai EF in-memory. Alur login, master, rencana, produksi, downtime, persetujuan, laporan, dan lima ekspor juga diuji pada instance MySQL 8 sementara yang terisolasi. Server MySQL utama tidak diubah. Uji kembali pada lingkungan tujuan dan tinjau aturan bisnis sebelum digunakan untuk operasional.
 
@@ -134,6 +163,17 @@ Validasi menu mencakup 19 pengujian backend, build TypeScript/Next.js, lint modu
 
 ## Batas saat ini
 
-Belum tersedia manajemen akun lewat UI, edit/hapus master atau rencana, dan pagination server-side. Tabel menggunakan pencarian/pagination lokal dengan batas laporan backend 5.000 rencana. Preset jam shift dan pengecualian saat ini berupa durasi total; belum ada rincian interval untuk setiap istirahat/maintenance. Satu rencana menggunakan satu produk. Logs mencatat aktivitas sejak fitur diaktifkan, belum menyimpan perbandingan nilai sebelum/sesudah atau histori lama. Data baru ditandai referensi ?Baru? karena ID dibuat saat penyimpanan.
+Belum tersedia edit/hapus master atau pagination server-side. Tabel menggunakan pencarian/pagination lokal dengan batas laporan backend 5.000 rencana. Preset jam shift dan pengecualian saat ini berupa durasi total; belum ada rincian interval untuk setiap istirahat/maintenance. Satu rencana menggunakan satu produk. Logs mencatat aktivitas sejak fitur diaktifkan, belum menyimpan perbandingan nilai sebelum/sesudah atau histori lama. Data baru ditandai referensi ?Baru? karena ID dibuat saat penyimpanan.
 
 Kamera, PLC, kecepatan mesin, alarm sensor, dan Emergency Stop dari gambar contoh belum terintegrasi. Tidak ada tombol web yang berpura-pura mengendalikan mesin; panduan Support mengarahkan penghentian darurat ke kontrol fisik dan SOP pabrik. Tidak ada PIN verifikator terpisah; identitas dan hak akses memakai sesi login yang terautentikasi.
+
+Manual maintenance work requires running database/20261216_maintenance_work.sql once on existing databases. These records are independent of machine downtime and are not included in failure-based MTTR until a link to a failure is defined.
+
+Existing databases must run database/20261216_locations.sql once before using Location and Machine configuration. Assign existing machines to their correct locations in Configuration > Machines. Changing a machine location changes its displayed location for historical records as well.
+
+For existing databases, run database/20261216_machine_speed_range.sql once to add optional machine minimum and maximum speeds.
+
+Existing databases must run database/20261216_role_page_actions.sql once to add per-page action permissions. Existing page grants retain their prior action access; the base role remains the maximum. Update covers create and modify. Shared endpoints permit an operation when any associated page grants that action.
+
+
+Repair guide PDFs are stored outside the database in `GandumMasOee.WebAPI/App_Data/repair-guides` by default. Set `RepairGuides:StoragePath` to a persistent directory when deploying and include it in backups.

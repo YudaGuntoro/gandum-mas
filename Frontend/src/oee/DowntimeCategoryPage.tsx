@@ -1,5 +1,6 @@
 "use client";
 import { ActionButton } from "./ActionIcon";
+import { causeGroups } from "./causeGroups";
 
 import { useState } from "react";
 import { Modal } from "@/components/ui/modal";
@@ -29,11 +30,15 @@ export default function DowntimeCategoryPage() {
       } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to save downtime type."); throw reason; }
     });
   }
+  async function assignGroup(id: number, group: string) {
+    await action.run(async () => { await request(`/downtime-types/${id}/cause-group`, "PUT", { causeGroup: group || null }); report.refresh(); }, "Cause group updated.");
+  }
   async function assign(id: number, target: Category) {
     await action.run(async () => { await request(`/downtime-types/${id}/category`, "PUT", { category: target }); report.refresh(); }, "Downtime type assigned.");
   }
   const columns = (target: Category) => [
     { key: "name", header: "Downtime type" },
+    ...(target === "UNPLANNED" ? [{ key: "causeGroup", header: "Machine event group", accessor: (type: Master) => allowed ? <select aria-label={`Cause group for ${type.name}`} value={type.causeGroup ?? ""} disabled={action.busy} onChange={e => void assignGroup(type.id, e.target.value)} className="h-10 max-w-52 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="">Not assigned</option>{causeGroups.map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</select> : causeGroups.find(group => group.value === type.causeGroup)?.label ?? "Not assigned" }] : []),
     { key: "countsForOee", header: "Reduces OEE run time", accessor: (type: Master) => type.countsForOee ? "Yes, after verification" : "No" },
     ...(allowed ? [{ key: "move", header: "Actions", accessor: (type: Master) => <ActionButton kind="move" label={`Move to ${target === "PLANNED" ? "unplanned" : "planned"}`} disabled={action.busy} onClick={() => void assign(type.id, target === "PLANNED" ? "UNPLANNED" : "PLANNED")} /> }] : []),
   ];
@@ -57,13 +62,13 @@ export default function DowntimeCategoryPage() {
     {unclassified.length > 0 && <ComponentCard title="Unclassified downtime types">
       <div className="space-y-3">{unclassified.map(type => <div key={type.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700"><div><p className="font-medium">{type.name}</p><p className="text-sm text-gray-500">{type.countsForOee ? "Reduces OEE run time after verification" : "Does not reduce OEE run time"}</p></div>{allowed && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={action.busy} onClick={() => void assign(type.id, "PLANNED")}>Assign to planned</Button><Button size="sm" variant="outline" disabled={action.busy} onClick={() => void assign(type.id, "UNPLANNED")}>Assign to unplanned</Button></div>}</div>)}</div>
     </ComponentCard>}
-    <Modal isOpen={!!category} onClose={close} showCloseButton={false} className="mx-4 max-w-lg p-6 sm:p-8">
+    <Modal isOpen={!!category} onClose={close} className="mx-4 max-w-lg p-6 sm:p-8">
       <div role="dialog" aria-modal="true" aria-labelledby="downtime-modal-title" className="space-y-6">
         <h2 id="downtime-modal-title" className="text-lg font-semibold">Add {category === "PLANNED" ? "planned" : "unplanned"} downtime type</h2>
         {error && <Notice error>{error}</Notice>}
         <Field label="Name" value={name} onChange={setName} disabled={action.busy} />
         <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={counts} disabled={action.busy} onChange={event => setCounts(event.target.checked)} />Reduces OEE run time after verification</label>
-        <div className="flex justify-end gap-3"><Button size="sm" variant="outline" disabled={action.busy} onClick={close}>Cancel</Button><Button size="sm" disabled={action.busy || !name.trim() || name.trim().length > 150} onClick={() => void save()}>Save</Button></div>
+        <div className="flex justify-end gap-3"><Button size="sm" disabled={action.busy || !name.trim() || name.trim().length > 150} onClick={() => void save()}>Save</Button></div>
       </div>
     </Modal>
   </Page>;

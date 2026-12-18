@@ -1,3 +1,3 @@
-import PlannerPage from "@/oee/PlannerPage";
+import { redirect } from "next/navigation";
 
-export default function Page() { return <PlannerPage section="downtime" />; }
+export default function Page() { redirect("/maintenance/downtime"); }

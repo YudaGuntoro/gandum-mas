@@ -12,8 +12,8 @@ password = getpass.getpass('Password baru (minimal 12 karakter): ')
 if len(password) < 12 or password != getpass.getpass('Ulangi password: '):
     raise SystemExit('Password terlalu pendek atau tidak cocok.')
 salt = secrets.token_bytes(16)
-hash_value = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 100000, 32)
+hash_value = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 600000, 32)
 print('\nJalankan SQL berikut pada database db_gandum_mas_oee:')
 print("INSERT INTO users (username, full_name, role, status, password_hash, password_salt) VALUES "
       f"('{username}', 'Administrator Gandum Mas', 'ADMIN', 'ACTIVE', "
-      f"'{base64.b64encode(hash_value).decode()}', '{base64.b64encode(salt).decode()}');")
+      f"'pbkdf2-sha256$600000${base64.b64encode(hash_value).decode()}', '{base64.b64encode(salt).decode()}');")

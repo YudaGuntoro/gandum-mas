@@ -1,9 +1,16 @@
 "use client";
+import { confirmAction } from "@/components/common/ConfirmationHost";
 import { ActionButton } from "./ActionIcon";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import DowntimeEntry from "./DowntimeEntry";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { Modal } from "@/components/ui/modal";
+import PartGuideSelector from "./PartGuideSelector";
+import DowntimeEntry, { type EntryMode } from "./DowntimeEntry";
+import MachineDowntimeAlerts from "./MachineDowntimeAlerts";
+import DuePartsNotification from "./DuePartsNotification";
 import { Button, ComponentCard, Notice, Records, number, permissions, request, useAction, type Downtime, type Masters, type Row } from "./shared";
 import type { PlannedDowntime } from "./PlannedDowntimePage";
 
@@ -14,14 +21,20 @@ const colors = { planned: "bg-blue-500", break: "bg-amber-400", unplanned: "bg-r
 const timeText = (timestamp: number) => new Date(timestamp).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export default function OperatorWorkspace({ row, masters, refresh, onDirtyChange, onBusyChange }: { row: Row; masters: Masters; refresh: () => void; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
+  const router = useRouter();
   const action = useAction();
   const access = permissions();
   const locked = !["DRAFT", "REJECTED"].includes(row.plan.status) || !!row.plan.schedule?.offProduction;
   const [data, setData] = useState<OperatorData | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const [entryMode, setEntryMode] = useState<EntryMode>("manual");
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [guidesOpen, setGuidesOpen] = useState(false);
   const [entryDirty, setEntryDirty] = useState(false);
   const [entryBusy, setEntryBusy] = useState(false);
+  const [alertDirty, setAlertDirty] = useState(false);
+  const [alertBusy, setAlertBusy] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -71,9 +84,11 @@ export default function OperatorWorkspace({ row, masters, refresh, onDirtyChange
   const verifiedUpdt = minutes(intervals.filter(item => item.kind === "unplanned" && !item.pending));
   const pending = (data?.downs ?? []).filter(item => !item.verified).length;
   const noBreakSnapshot = !!data && breaks.length === 0 && (shift?.breakMinutes ?? 0) > 0 && !row.plan.schedule?.offProduction;
-  const busy = entryBusy || action.busy;
-  const changeDirty = (value: boolean) => { setEntryDirty(value); onDirtyChange?.(value); };
+  const busy = entryBusy || alertBusy || action.busy;
+  const changeDirty = (value: boolean) => { setEntryDirty(value); onDirtyChange?.(value || alertDirty); };
   const changeBusy = (value: boolean) => { setEntryBusy(value); onBusyChange?.(value); };
+  const changeAlertDirty = (value: boolean) => { setAlertDirty(value); onDirtyChange?.(value || entryDirty); };
+  const changeAlertBusy = (value: boolean) => { setAlertBusy(value); onBusyChange?.(value || entryBusy); };
   async function finishProduction() {
     onBusyChange?.(true);
     try { await action.run(async () => { await request(`/plans/${row.plan.id}/finish-production`, "POST"); refresh(); }, "Production finished. Enter the production results."); }
@@ -85,18 +100,19 @@ export default function OperatorWorkspace({ row, masters, refresh, onDirtyChange
     finally { onBusyChange?.(false); }
   }
   return <div className="space-y-5">
+    <DuePartsNotification machineId={row.plan.machineId} />
     {action.notice}{error && <Notice error>{error}</Notice>}
     <div className={`flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 p-5 ${row.plan.schedule?.offProduction ? "border-gray-300 bg-gray-100 text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" : row.plan.productionCompletedAt ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100" : overdue ? "border-red-400 bg-red-50 text-red-800 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"}`}>
-      <div role="status"><p className="text-xs font-semibold uppercase tracking-wide opacity-80">Shift Status</p><p className="mt-1 text-xl font-bold uppercase tracking-wide">{row.plan.schedule?.offProduction ? "OFF Production" : row.plan.productionCompletedAt ? "Production finished" : overdue ? "Overdue" : "Production not finished"}</p>{overdue && <p className="mt-1 text-sm">Planned shift ended {new Date(shiftEnd).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}. Production has not been marked finished.</p>}</div>
-      <div className="flex flex-wrap gap-3">{access.operate && !locked && !row.plan.productionCompletedAt && <Button size="sm" variant="outline" disabled={busy || entryDirty} onClick={() => void finishProduction()}>Finish Production</Button>}{row.plan.productionCompletedAt && <Link aria-disabled={busy || entryDirty} onClick={event => { if (busy || (entryDirty && !window.confirm("Discard this unsaved downtime entry?"))) event.preventDefault(); }} className="inline-flex min-h-11 items-center rounded-lg border border-brand-300 px-4 py-2.5 text-sm font-medium text-brand-600 hover:bg-brand-50 dark:border-brand-800 dark:text-brand-300" href={`/quality?plan=${row.plan.id}`}>{["DRAFT", "REJECTED"].includes(row.plan.status) ? "Enter Results" : "View Results"} →</Link>}</div>
+      <div role="status" className="w-full text-center"><p className="text-xs font-semibold uppercase tracking-wide opacity-80">Production Status</p><p className="mt-1 text-xl font-bold uppercase tracking-wide">{row.plan.schedule?.offProduction ? "OFF Production" : row.plan.productionCompletedAt ? "Production finished" : overdue ? "Overdue" : "Production not finished"}</p>{overdue && <p className="mt-1 text-sm">Planned shift ended {new Date(shiftEnd).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}. Production has not been marked finished.</p>}</div>
     </div>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[
-      { label: "Planned Production", value: number(row.plan.plannedMinutes), unit: "min" },
-      { label: "Unplanned Downtime", value: data ? number(verifiedUpdt) : "—", unit: "verified min" },
-      { label: "Awaiting Verification", value: data ? number(pending) : "—", unit: "events" },
-      { label: "Break / Planned Stop", value: data ? `${noBreakSnapshot ? "—" : number(breakTotal)} / ${number(pdt)}` : "—", unit: "min" },
-    ].map(item => <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"><p className="text-xs text-gray-500 dark:text-gray-400">{item.label}</p><p className="mt-2 text-xl font-semibold tabular-nums">{item.value} <span className="text-xs font-normal text-gray-500 dark:text-gray-400">{item.unit}</span></p></div>)}</div>
-    <DowntimeEntry row={row} masters={masters} events={data?.downs ?? []} shiftStart={shiftStart} shiftEnd={shiftEnd} excluded={intervals.filter(item => item.kind === "planned" || item.kind === "break")} ready={!!data && !error && !action.busy} onSaved={reload} onDirtyChange={changeDirty} onBusyChange={changeBusy} />
+      { color: "border-sky-300 bg-sky-100 text-sky-950 dark:border-sky-700 dark:bg-sky-900/50 dark:text-sky-100", label: "Planned Production", value: number(row.plan.plannedMinutes), unit: "min" },
+      { color: "border-rose-300 bg-rose-100 text-rose-950 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-100", label: "Unplanned Downtime", value: data ? number(verifiedUpdt) : "—", unit: "verified min" },
+      { color: "border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100", label: "Awaiting Verification", value: data ? number(pending) : "—", unit: "events" },
+      { color: "border-emerald-300 bg-emerald-100 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100", label: "Break / Planned Stop", value: data ? `${noBreakSnapshot ? "—" : number(breakTotal)} / ${number(pdt)}` : "—", unit: "min" },
+    ].map(item => <div key={item.label} className={`rounded-xl border p-4 ${item.color}`}><p className="text-xs font-semibold opacity-80">{item.label}</p><p className="mt-2 text-xl font-bold tabular-nums">{item.value} <span className="text-xs font-medium opacity-80">{item.unit}</span></p></div>)}</div>
+    <MachineDowntimeAlerts row={row} masters={masters} onConfirmed={reload} onDirtyChange={changeAlertDirty} onBusyChange={changeAlertBusy} />
+    <Modal isOpen={entryOpen && !locked} onClose={async () => { if (busy) return; if (entryDirty && !await confirmAction("Discard this unsaved downtime entry?")) return; changeDirty(false); setEntryOpen(false); }} showCloseButton={false} className="mx-4 max-h-[90vh] max-w-6xl overflow-y-auto p-4 sm:p-6"><div role="dialog" aria-modal="true" aria-label="Downtime entry" className="space-y-3"><div className="flex items-center justify-between gap-4 rounded-xl border border-orange-200 bg-orange-100 px-5 py-4 dark:border-orange-800 dark:bg-orange-900/50"><div><h2 className="text-base font-semibold text-orange-950 dark:text-orange-100">{entryMode === "manual" ? "Manual Downtime" : entryMode === "changeover" ? "Product Change Over" : "Cleaning End Shift"}</h2><p className="mt-1 text-sm text-orange-800 dark:text-orange-200">Enter the downtime details for this shift.</p></div><button type="button" aria-label="Close downtime form" disabled={busy} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-orange-800 transition hover:bg-orange-200 disabled:opacity-50 dark:text-orange-100 dark:hover:bg-orange-800" onClick={async () => { if (entryDirty && !await confirmAction("Discard this unsaved downtime entry?")) return; changeDirty(false); setEntryOpen(false); }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg></button></div>{entryOpen && <DowntimeEntry key={entryMode} mode={entryMode} row={row} masters={masters} events={data?.downs ?? []} shiftStart={shiftStart} shiftEnd={shiftEnd} excluded={intervals.filter(item => item.kind === "planned" || item.kind === "break")} ready={!!data && !error && !action.busy} onSaved={() => { setEntryOpen(false); reload(); }} onDirtyChange={changeDirty} onBusyChange={changeBusy} />}</div></Modal>
     <Records title="Shift Problems & Downtime" rows={data?.downs ?? []} loading={!data && !error} minWidth="960px" columns={[
       { key: "startAt", header: "Start", accessor: d => d.startAt.replace("T", " ").slice(0, 16) },
       { key: "endAt", header: "End", accessor: d => d.endAt.replace("T", " ").slice(0, 16) },
@@ -107,8 +123,7 @@ export default function OperatorWorkspace({ row, masters, refresh, onDirtyChange
       { key: "verified", header: "Verification", accessor: d => <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${d.verified ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300" : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"}`}>{d.verified ? `Verified · ${d.verifiedBy || "—"}` : "Awaiting verification"}</span> },
       { key: "action", header: "Action", accessor: d => !d.verified && access.manage && !locked ? <ActionButton kind="verify" label="Verify downtime" disabled={busy} onClick={() => void verify(d.id)} /> : "—" },
     ]} />
-    <details className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"><summary className="cursor-pointer text-sm font-semibold text-brand-600 dark:text-brand-300">Shift Timeline</summary><div className="mt-4">
-    <ComponentCard title="Recorded Events" desc="Recorded events only.">
+    <ComponentCard title="Shift Timeline" desc="Recorded events only.">
       {!data && !error ? <p className="py-8 text-center text-sm text-gray-500">Loading timeline…</p> : !data || !shiftValid ? <p className="py-8 text-center text-sm text-gray-500">Timeline unavailable for this shift.</p> : <div className="space-y-4">
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600 dark:text-gray-300">{[{ label: "No event recorded", color: "bg-gray-300 dark:bg-gray-600" }, { label: "Planned", color: colors.planned }, { label: "Unplanned", color: colors.unplanned }, { label: "Break", color: colors.break }, { label: "Other recorded", color: colors.other }].map(item => <span key={item.label} className="flex items-center gap-2"><span className={`size-2.5 rounded-full ${item.color}`} />{item.label}</span>)}<span>Striped = awaiting verification</span></div>
         <div className="flex h-12 overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-700" role="img" aria-label={`Timeline from ${timeText(shiftStart)} to ${timeText(shiftEnd)}; details follow below`}>{segments.map(segment => { const top = segment.active[0]; const title = segment.active.length ? segment.active.map(item => item.label).join(" / ") : "No event recorded"; return <div key={segment.start} title={`${timeText(segment.start)}–${timeText(segment.end)}: ${title}`} className={top ? colors[top.kind] : "bg-gray-300 dark:bg-gray-600"} style={{ width: `${(segment.end - segment.start) / (shiftEnd - shiftStart) * 100}%`, ...(top?.pending ? { backgroundImage: "repeating-linear-gradient(135deg, transparent, transparent 5px, rgba(255,255,255,.35) 5px, rgba(255,255,255,.35) 9px)" } : {}) }} />; })}</div>
@@ -118,6 +133,12 @@ export default function OperatorWorkspace({ row, masters, refresh, onDirtyChange
         {noBreakSnapshot && <Notice>Break times were not saved for this older plan, so its break cannot be shown on the timeline.</Notice>}
       </div>}
     </ComponentCard>
-    </div></details>
+    <section aria-labelledby="shift-actions-title" className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-6">
+      {guidesOpen && <PartGuideSelector machineId={row.plan.machineId} machineName={row.machine} onClose={() => setGuidesOpen(false)} />}
+      <div className="mb-4 flex justify-end"><Button size="sm" variant="outline" onClick={() => setGuidesOpen(true)}>Spare part guides (PDF)</Button></div>
+      <div className="mb-5"><h2 id="shift-actions-title" className="text-base font-semibold text-gray-900 dark:text-white">Shift actions</h2><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{locked ? "This report is locked; downtime entries are unavailable." : "Record an event or continue to production results."}</p></div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{([{ mode: "manual", label: "Add Manual Downtime", detail: "Record an unplanned stop", icon: "/images/shift-actions/downtime.webp", card: "border-orange-400 bg-orange-100 hover:border-orange-600 hover:bg-orange-200 dark:border-orange-600 dark:bg-orange-900/60 dark:hover:bg-orange-900/80", badge: "bg-white text-orange-700 dark:bg-orange-100 dark:text-orange-700" }, { mode: "changeover", label: "Product Change Over", detail: "Record changeover time", icon: "/images/shift-actions/changeover.png", card: "border-sky-400 bg-sky-100 hover:border-sky-600 hover:bg-sky-200 dark:border-sky-600 dark:bg-sky-900/60 dark:hover:bg-sky-900/80", badge: "bg-white text-sky-700 dark:bg-sky-100 dark:text-sky-700" }, { mode: "cleaning", label: "Cleaning End Shift", detail: "Record cleaning time", icon: "/images/shift-actions/cleaning.png", card: "border-emerald-400 bg-emerald-100 hover:border-emerald-600 hover:bg-emerald-200 dark:border-emerald-600 dark:bg-emerald-900/60 dark:hover:bg-emerald-900/80", badge: "bg-white text-emerald-700 dark:bg-emerald-100 dark:text-emerald-700" }] as const).map(item => <button key={item.mode} type="button" disabled={busy || locked || !access.operate} onClick={async () => { if (entryMode !== item.mode && entryDirty && !await confirmAction("Discard this unsaved downtime entry?")) return; if (entryMode !== item.mode) { changeDirty(false); setEntryMode(item.mode); } setEntryOpen(true); }} className={`flex min-h-20 items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:opacity-50 ${item.card}`}><span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl font-medium ${item.badge}`}><Image src={item.icon} alt="" width={32} height={32} className="h-8 w-8 object-contain" /></span><span><span className="block text-sm font-semibold text-gray-800 dark:text-white/90">{item.label}</span><span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">{item.detail}</span></span></button>)}</div>
+      <div className="mt-5 flex flex-col gap-3 border-t border-gray-100 pt-5 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm text-gray-500 dark:text-gray-400">{row.plan.productionCompletedAt ? "Production is finished. Continue to results." : "Finish production before entering results."}</p><div className="flex flex-col gap-3 sm:flex-row">{access.operate && !locked && !row.plan.productionCompletedAt && <Button size="sm" variant="outline" disabled={busy || entryDirty || alertDirty} onClick={() => void finishProduction()}>Finish Production</Button>}<Link href={`/quality?plan=${row.plan.id}`} onClick={event => { if (busy) { event.preventDefault(); return; } if (entryDirty || alertDirty) { event.preventDefault(); void confirmAction("Discard this unsaved downtime entry?").then(ok => { if (ok) router.push(`/quality?plan=${row.plan.id}`); }); } }} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-600">Submit Shift Data <span aria-hidden="true" className="ml-2">&#8594;</span></Link></div></div>
+    </section>
   </div>;
 }

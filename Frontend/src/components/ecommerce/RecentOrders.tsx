@@ -130,25 +130,25 @@ export default function RecentOrders() {
             <TableRow>
               <TableCell
                 isHeader
-                className="py-3 font-semibold text-white text-start text-theme-xs"
+                className="py-3 font-semibold text-white text-center text-theme-xs"
               >
                 Products
               </TableCell>
               <TableCell
                 isHeader
-                className="py-3 font-semibold text-white text-start text-theme-xs"
+                className="py-3 font-semibold text-white text-center text-theme-xs"
               >
                 Category
               </TableCell>
               <TableCell
                 isHeader
-                className="py-3 font-semibold text-white text-start text-theme-xs"
+                className="py-3 font-semibold text-white text-center text-theme-xs"
               >
                 Price
               </TableCell>
               <TableCell
                 isHeader
-                className="py-3 font-semibold text-white text-start text-theme-xs"
+                className="py-3 font-semibold text-white text-center text-theme-xs"
               >
                 Status
               </TableCell>

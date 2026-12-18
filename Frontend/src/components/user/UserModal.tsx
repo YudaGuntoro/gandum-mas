@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/context/ToastContext";
 import UserService, {
@@ -24,13 +24,7 @@ type UserFormData = {
   isActive: boolean;
 };
 
-const initialFormData: UserFormData = {
-  name: "",
-  username: "",
-  password: "",
-  role: "user",
-  isActive: true,
-};
+
 
 const roleOptions = [
   { label: "Admin", value: "admin" },
@@ -40,7 +34,12 @@ const roleOptions = [
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-export default function UserModal({
+export default function UserModal(props: UserModalProps) {
+  if (!props.isOpen) return null;
+  return <UserModalForm key={JSON.stringify(props.user)} {...props} />;
+}
+
+function UserModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -48,26 +47,7 @@ export default function UserModal({
 }: UserModalProps) {
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState<UserFormData>(initialFormData);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (user) {
-      setFormData({
-        name: user.name || "",
-        username: user.username || "",
-        password: "",
-        role: user.role || "user",
-        isActive: user.isActive ?? true,
-      });
-      return;
-    }
-
-    setFormData(initialFormData);
-  }, [isOpen, user]);
+  const [formData, setFormData] = useState<UserFormData>(() => ({ name: user?.name || "", username: user?.username || "", password: "", role: user?.role || "user", isActive: user?.isActive ?? true }));
 
   const handleChange = (
     event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>

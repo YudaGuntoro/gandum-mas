@@ -8,11 +8,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useId, useState } from "react";
 import { apiPost } from "@/lib/api";
 import { hasValidAuthSession, saveAuthSession } from "@/lib/auth";
+import { safeNextPath } from "@/lib/safeNextPath";
 import type { LoginResponse } from "@/lib/types";
-
-function safeNextPath(value: string | null) {
-  return value?.startsWith("/") && !value.startsWith("//") && !value.startsWith("/signin") ? value : "/";
-}
 
 export default function SignInPage() {
   const router = useRouter();
@@ -36,6 +33,7 @@ export default function SignInPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) return;
 
     if (!username.trim() || !password) {
       setError("Username and password are required.");

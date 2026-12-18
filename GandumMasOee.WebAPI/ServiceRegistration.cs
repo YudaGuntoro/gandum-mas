@@ -25,6 +25,8 @@ public static class ServiceRegistration
         var jwtSettings = configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
         if (string.IsNullOrWhiteSpace(jwtSettings.SigningKey) || Encoding.UTF8.GetByteCount(jwtSettings.SigningKey) < 32)
             throw new InvalidOperationException("Configure Jwt:SigningKey with at least 32 bytes using environment variables or user secrets.");
+        if (string.IsNullOrWhiteSpace(jwtSettings.Issuer) || string.IsNullOrWhiteSpace(jwtSettings.Audience) || jwtSettings.ExpiresHours is < 1 or > 24)
+            throw new InvalidOperationException("Configure a JWT issuer, audience and expiration between 1 and 24 hours.");
         services.Configure<JwtSettings>(configuration.GetSection("Jwt"));
 
         services.AddControllers()
@@ -84,7 +86,7 @@ public static class ServiceRegistration
             {
                 if (allowedOrigins.Length > 0)
                     policy.WithOrigins(allowedOrigins).WithMethods("GET", "POST", "PUT", "DELETE")
-                        .WithHeaders("Content-Type", "X-Requested-With", "Authorization").AllowCredentials();
+                        .WithHeaders("Content-Type", "X-Requested-With", "Authorization").WithExposedHeaders("X-Request-ID").AllowCredentials();
             });
         });
 
@@ -101,6 +103,12 @@ public static class ServiceRegistration
                 {
                     OnMessageReceived = context =>
                     {
+                        // Public health/login endpoints must not depend on a previous session's database lookup.
+                        if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+                        {
+                            context.NoResult();
+                            return Task.CompletedTask;
+                        }
                         // Browser sessions use an HttpOnly cookie; non-browser clients may use Bearer tokens.
                         if (string.IsNullOrEmpty(context.Token) && context.Request.Cookies.TryGetValue("gm_session", out var cookie))
                             context.Token = cookie;
@@ -155,8 +163,8 @@ public static class ServiceRegistration
             options.FallbackPolicy = authenticatedPolicy;
         });
 
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? "Server=127.0.0.1;Port=3306;User ID=root;Password=YOUR_PASSWORD;Database=db_gandum_mas_oee;SslMode=None;AllowPublicKeyRetrieval=True;";
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString)) throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection before starting the API.");
         services.AddDbContext<GandumMasOeeDbContext>(options =>
         {
             options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 34)));
@@ -167,28 +175,19 @@ public static class ServiceRegistration
         services.AddScoped<OeeService>();
         services.AddHttpContextAccessor();
         services.AddScoped<IWorkflowRepository, WorkflowRepository>();
+        services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
+        services.AddScoped<MaintenanceService>();
         services.AddScoped<WorkflowService>();
         services.AddIoCService();
     }
 
     public static void UseGandumMasOeeApiPipeline(this WebApplication app)
     {
-        if (app.Environment.IsDevelopment())
-        {
-            app.UseDeveloperExceptionPage();
-        }
+        app.Use(ApiFailureHandling.Invoke);
 
         if ((app.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? []).Length > 0)
             app.UseForwardedHeaders();
         if (!app.Environment.IsDevelopment()) app.UseHsts();
-        app.Use(async (context, next) =>
-        {
-            try { await next(); }
-            catch (DbUpdateConcurrencyException) when (!context.Response.HasStarted)
-            { context.Response.Clear(); context.Response.StatusCode = 409; await context.Response.WriteAsync("Data has changed. Reload and try again."); }
-            catch (ReportTooLargeException) when (!context.Response.HasStarted)
-            { context.Response.Clear(); context.Response.StatusCode = 400; await context.Response.WriteAsync("Too many records. Narrow the report filters."); }
-        });
         app.Use(async (context, next) =>
         {
             context.Response.Headers.XContentTypeOptions = "nosniff";
@@ -225,7 +224,16 @@ public static class ServiceRegistration
         app.UseCors();
         app.UseRateLimiter();
         app.UseAuthentication();
+        app.Use(PageAccessEnforcement.Invoke);
         app.UseAuthorization();
+        app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
+        app.MapGet("/health/ready", async (OeeContext db, HttpContext context) =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try { return await db.Database.CanConnectAsync(timeout.Token) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503); }
+            catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested) { app.Logger.LogWarning("Readiness failed with {ExceptionType}", exception.GetType().Name); return Results.StatusCode(503); }
+        }).AllowAnonymous();
         app.MapControllers();
     }
 }

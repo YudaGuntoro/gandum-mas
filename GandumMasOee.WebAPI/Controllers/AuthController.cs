@@ -30,7 +30,6 @@ public class AuthController(IAuthService service, IWebHostEnvironment environmen
             return ApiOk(new { expires_at = session.ExpiresAt, user = session.User }, "Login successful");
         }
         catch (UnauthorizedAccessException) { return ApiUnauthorized("Invalid username or password."); }
-        catch (Exception ex) { return ApiBadRequest(ex); }
     }
 
     [Authorize, HttpPost("logout")]

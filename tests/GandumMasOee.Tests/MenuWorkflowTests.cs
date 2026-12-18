@@ -16,9 +16,9 @@ public class MenuWorkflowTests
     [Fact] public async Task OvernightScheduleUsesNetMinutesAndRejectsDuplicate()
     {
         await using var db = await Database(); var repo = new WorkflowRepository(db);
-        var input = new ScheduleInput(new DateTime(2026,12,7), 1, 1, 1, 60, false, "Break", "B-001", LotNumber: "LOT-001");
+        var input = new ScheduleInput(new DateTime(2026,12,7), 1, 1, 1, 60, false, "Break", "B-001", LotNumber: "LOT-001", ProductionOrder: "POR-001");
         var plan = await repo.CreateSchedule(input, "planner");
-        Assert.Equal(480, plan.Schedule!.GrossMinutes); Assert.Equal(420, plan.PlannedMinutes); Assert.Equal("kg", plan.Unit); Assert.Equal("LOT-001", plan.Schedule.LotNumber); Assert.Equal("B-001", plan.Schedule.BatchNumber);
+        Assert.Equal(480, plan.Schedule!.GrossMinutes); Assert.Equal(420, plan.PlannedMinutes); Assert.Equal("kg", plan.Unit); Assert.Equal("LOT-001", plan.Schedule.LotNumber); Assert.Equal("POR-001", plan.Schedule.ProductionOrder); Assert.Equal("B-001", plan.Schedule.BatchNumber);
         await Assert.ThrowsAsync<InvalidOperationException>(() => repo.CreateSchedule(input, "planner"));
     }
     [Fact] public async Task OffProductionHasZeroPlannedTimeAndCannotReceiveQuality()
@@ -55,4 +55,17 @@ public class MenuWorkflowTests
         Assert.Null(summary.TotalCount);Assert.Null(summary.Quality);Assert.Null(summary.Oee);Assert.Equal("mixed",summary.Unit);
         Assert.Equal(1,summary.Availability);
     }
+    [Fact] public async Task PendingMachineEventPreventsScheduleEditAndDeletion()
+    {
+        await using var db = await Database(); var repo = new WorkflowRepository(db);
+        var input = new ScheduleInput(new DateTime(2026,12,18), 1, 1, 1, 60, false, null, null);
+        var plan = await repo.CreateSchedule(input, "planner");
+        db.MachineDowntimeEvents.Add(new MachineDowntimeEvent { PlanId = plan.Id, ExternalId = "pending", StartAt = input.Date.AddHours(22), EndAt = input.Date.AddHours(23) });
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.UpdateSchedule(plan.Id, input with { Date = input.Date.AddDays(1) }, "planner"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.DeleteSchedule(plan.Id));
+        Assert.Equal(input.Date, (await db.Plans.SingleAsync()).Date);
+        Assert.Equal(plan.Id, (await db.MachineDowntimeEvents.SingleAsync()).PlanId);
+    }
+
 }

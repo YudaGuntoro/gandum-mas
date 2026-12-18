@@ -42,3 +42,6 @@ local-mysql/
 # OS
 .DS_Store
 Thumbs.db
+
+# Uploaded repair guides
+GandumMasOee.WebAPI/App_Data/repair-guides/

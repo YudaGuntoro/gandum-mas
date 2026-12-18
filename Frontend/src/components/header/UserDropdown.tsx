@@ -4,6 +4,7 @@ import { getApiBaseUrl } from "@/lib/api";
 import React, { useEffect, useState } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
 import { clearAuthSession, getStoredUser } from "@/lib/auth";
+import { useToast } from "@/context/ToastContext";
 
 type AuthUser = {
   fullName: string;
@@ -31,6 +32,8 @@ const getAuthUser = (): AuthUser => {
 
 export default function UserDropdown() {
   const [isOpen, setIsOpen] = useState(false);
+  const toast = useToast();
+  const [signingOut, setSigningOut] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser>(() => getAuthUser());
 
   useEffect(() => {
@@ -49,6 +52,7 @@ export default function UserDropdown() {
 
   return (
     <div className="relative">
+
       <button
         aria-label="Open user menu"
         onClick={toggleDropdown}
@@ -98,7 +102,9 @@ export default function UserDropdown() {
 
         <button
           type="button"
+          disabled={signingOut}
           onClick={async () => {
+            setSigningOut(true);
             try {
               const response = await fetch(
                 `${getApiBaseUrl()}/api/auth/logout`,
@@ -109,11 +115,14 @@ export default function UserDropdown() {
                 },
               );
               if (!response.ok && response.status !== 401)
-                throw new Error("Logout failed");
+                throw new Error(`Sign out failed (HTTP ${response.status}). Please try again.`);
               clearAuthSession();
-              window.location.href = "/signin";
-            } catch {
-              window.alert("Sign out failed. Check your connection and try again.");
+              window.location.replace(new URL("/signin", window.location.origin).href);
+            } catch (error) {
+              toast.error({ message: error instanceof TypeError ? "Cannot connect to the server. Check your connection and try again." : error instanceof Error ? error.message : "Sign out failed. Please try again.", duration: 0 });
+              setIsOpen(false);
+            } finally {
+              setSigningOut(false);
             }
           }}
           className="mt-4 flex items-center gap-3 rounded-lg border-t border-gray-200 px-3 py-3 font-medium text-gray-700 group text-theme-sm hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-300"
@@ -133,7 +142,7 @@ export default function UserDropdown() {
               fill=""
             />
           </svg>
-          Sign out
+          {signingOut ? "Signing out..." : "Sign out"}
         </button>
       </Dropdown>
     </div>

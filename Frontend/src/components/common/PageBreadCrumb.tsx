@@ -8,6 +8,7 @@ import { navItems } from "@/layout/navItems";
 interface BreadcrumbProps {
   pageTitle: string;
   parentTitle?: string;
+  parentHref?: string;
 }
 
 const isPathMatch = (itemPath: string, pathname: string) =>
@@ -37,6 +38,7 @@ const BreadcrumbSeparator = () => (
 const PageBreadcrumb: React.FC<BreadcrumbProps> = ({
   pageTitle,
   parentTitle,
+  parentHref,
 }) => {
   const pathname = usePathname();
   const matchedParentTitle =
@@ -67,7 +69,7 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({
           {matchedParentTitle && (
             <>
               <li className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                {matchedParentTitle}
+                {parentHref ? <Link className="hover:text-brand-500" href={parentHref}>{matchedParentTitle}</Link> : matchedParentTitle}
               </li>
               <BreadcrumbSeparator />
             </>

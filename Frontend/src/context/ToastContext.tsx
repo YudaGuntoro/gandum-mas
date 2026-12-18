@@ -54,6 +54,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const recent = useRef<{ key: string; at: number } | null>(null);
 
   const removeToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
@@ -61,6 +62,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const addToast = useCallback(
     (type: ToastType, toast: ToastInput) => {
+      const key = `${type}:${toast.title ?? ""}:${toast.message}`;
+      if (recent.current?.key === key && Date.now() - recent.current.at < 1000) return;
+      recent.current = { key, at: Date.now() };
       const id = nextId.current;
       nextId.current += 1;
 

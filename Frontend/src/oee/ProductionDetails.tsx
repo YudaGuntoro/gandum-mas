@@ -25,7 +25,7 @@ export function ProductionDetailsModal({ row, refresh, onClose, showReviewNote =
   const titleId = useId();
   return <Modal isOpen={!!row} onClose={onClose} showCloseButton={false} className="mx-4 max-h-[90vh] max-w-6xl overflow-y-auto p-5 sm:p-7">
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="space-y-5 text-gray-800 dark:text-white/90">
-      <div className="flex items-center justify-between gap-4"><h2 id={titleId} className="text-lg font-semibold">Production Report Details</h2><button type="button" onClick={onClose} aria-label="Close production report details" className="rounded-lg px-3 py-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">&times;</button></div>
+      <div className="flex items-center justify-between gap-4"><h2 id={titleId} className="text-lg font-semibold">Production Report Details</h2><button type="button" onClick={onClose} aria-label="Close production report details" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-2xl leading-none text-gray-600 transition hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">&times;</button></div>
       {row && <><ShiftContext row={row} showReviewNote={showReviewNote} /><Calculation key={row.plan.id} row={row} refresh={refresh} /></>}
     </div>
   </Modal>;

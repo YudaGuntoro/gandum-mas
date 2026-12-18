@@ -36,6 +36,9 @@ public class AppUser
     [JsonPropertyName("role")]
     public AppUserRole Role { get; set; } = AppUserRole.VIEWER;
 
+    [JsonIgnore]
+    public int? AccessRoleId { get; set; }
+
     [JsonPropertyName("status")]
     public AppUserStatus Status { get; set; } = AppUserStatus.ACTIVE;
 
@@ -120,3 +123,6 @@ public class UserSession
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
 }
+
+public class AccessRole { public int Id { get; set; } public string Name { get; set; } = ""; public AppUserRole BaseRole { get; set; } public bool IsBuiltIn { get; set; } }
+public class AccessRolePage { public bool CanUpdate { get; set; } = true; public bool CanDelete { get; set; } = true; public int RoleId { get; set; } public string PageKey { get; set; } = ""; }

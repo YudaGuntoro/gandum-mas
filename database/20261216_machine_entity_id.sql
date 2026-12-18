@@ -1,0 +1,1 @@
+ALTER TABLE oee_machines ADD COLUMN EntityId VARCHAR(150) NULL;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import PartService, { Part, PartPayload } from "@/services/PartService";
 import { useToast } from "@/context/ToastContext";
@@ -12,17 +12,17 @@ interface PartModalProps {
   part: Part | null;
 }
 
-const initialFormData: PartPayload = {
-  number: "",
-  name: "",
-  description: "",
-  isActive: true,
-};
+
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-export default function PartModal({
+export default function PartModal(props: PartModalProps) {
+  if (!props.isOpen) return null;
+  return <PartModalForm key={JSON.stringify(props.part)} {...props} />;
+}
+
+function PartModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -30,25 +30,7 @@ export default function PartModal({
 }: PartModalProps) {
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState<PartPayload>(initialFormData);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (part) {
-      setFormData({
-        number: part.number || "",
-        name: part.name || "",
-        description: part.description || "",
-        isActive: part.isActive ?? true,
-      });
-      return;
-    }
-
-    setFormData(initialFormData);
-  }, [isOpen, part]);
+  const [formData, setFormData] = useState<PartPayload>(() => ({ number: part?.number || "", name: part?.name || "", description: part?.description || "", isActive: part?.isActive ?? true }));
 
   const handleChange = (
     event: React.ChangeEvent<

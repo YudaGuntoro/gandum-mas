@@ -1,0 +1,1 @@
+ALTER TABLE oee_maintenance_work ADD COLUMN Problem VARCHAR(500) NOT NULL DEFAULT '' AFTER EndAt;

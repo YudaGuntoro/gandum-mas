@@ -10,7 +10,8 @@ const icons = {
   approvals: <MenuIcon><rect x="5" y="4.5" width="14" height="16.5" rx="2" /><path d="M9 4.5h6M9 3h6v3H9zM8.5 12l2 2 4.5-4.5M9 17h6" /></MenuIcon>,
   analytics: <MenuIcon><path d="M4 4v16h16M8 16v-4M12 16V8M16 16v-6M20 16V5" /></MenuIcon>,
   logs: <MenuIcon><path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 3v5h5M8 12h7M8 15h7M8 18h4" /></MenuIcon>,
-  settings: <MenuIcon><circle cx="12" cy="12" r="3" /><path d="M19.1 13.4a7 7 0 0 0 0-2.8l1.5-1.2-1.5-2.6-1.8.6a7 7 0 0 0-2.4-1.4l-.3-1.9h-3l-.3 1.9a7 7 0 0 0-2.4 1.4l-1.8-.6-1.5 2.6 1.5 1.2a7 7 0 0 0 0 2.8l-1.5 1.2 1.5 2.6 1.8-.6a7 7 0 0 0 2.4 1.4l.3 1.9h3l.3-1.9a7 7 0 0 0 2.4-1.4l1.8.6 1.5-2.6-1.5-1.2Z" /></MenuIcon>,
+  maintenance: <MenuIcon><path d="M14.7 6.3a5 5 0 0 0-6.4 6.4l-5 5a2.1 2.1 0 0 0 3 3l5-5a5 5 0 0 0 6.4-6.4l-3.1 3.1-3-3 3.1-3.1Z" /></MenuIcon>,
+  settings: <MenuIcon><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="15" cy="17" r="2" /></MenuIcon>,
 };
 export type NavSubItem = { name:string; path:string; pro?:boolean; new?:boolean };
 export type NavItem = { name:string; icon:React.ReactNode; path?:string; subItems?:NavSubItem[] };
@@ -18,22 +19,30 @@ export const navItems:NavItem[] = [
   { icon: icons.dashboard, name: "Dashboard", path: "/" },
   { icon: icons.planner, name: "Planning", subItems: [
     { name: "Production Schedule", path: "/planner" },
-    { name: "Downtime Schedule", path: "/planner/downtime" },
   ] },
   { icon: icons.operator, name: "Operator Workstation", path: "/operator" },
   { icon: icons.quality, name: "Production Results", path: "/quality" },
   { icon: icons.approvals, name: "Approvals", path: "/approvals" },
+  { icon: icons.maintenance, name: "Maintenance", subItems: [
+    { name: "Downtime Schedule", path: "/maintenance/downtime" },
+    { name: "MTTR Form", path: "/maintenance/mttr" },
+  ] },
   { icon: icons.analytics, name: "Reports", subItems: [
     { name: "OEE Report", path: "/reports/production-summary" },
+    { name: "Analytical Report", path: "/reports/analytics" },
     { name: "Downtime", path: "/reports/downtime" },
+    { name: "MTBF & MTTR", path: "/reports/reliability" },
     { name: "Production Quality", path: "/reports/quality" },
   ] },
   { icon: icons.settings, name: "Configuration", subItems: [
+    { name: "Locations", path: "/configuration/locations" },
     { name: "Machines", path: "/configuration" },
     { name: "Products", path: "/configuration/products" },
     { name: "Shift Presets", path: "/configuration/presets" },
-    { name: "Break Schedules", path: "/configuration/breaks" },
+    { name: "Default Interruptions", path: "/configuration/breaks" },
     { name: "Downtime Types", path: "/configuration/downtime" },
     { name: "Activity Log", path: "/logs" },
+    { name: "Users", path: "/configuration/users" },
+    { name: "Role Access", path: "/configuration/role-access" },
   ] },
 ];

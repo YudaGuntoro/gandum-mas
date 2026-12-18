@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import ParameterService, { Parameter } from "@/services/ParameterService";
 import { useToast } from "@/context/ToastContext";
@@ -15,7 +15,12 @@ interface ParameterModalProps {
   parameter: Parameter | null; // null means we are creating
 }
 
-export default function ParameterModal({
+export default function ParameterModal(props: ParameterModalProps) {
+  if (!props.isOpen) return null;
+  return <ParameterModalForm key={JSON.stringify(props.parameter)} {...props} />;
+}
+
+function ParameterModalForm({
   isOpen,
   onClose,
   onSuccess,
@@ -24,36 +29,7 @@ export default function ParameterModal({
   const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [formData, setFormData] = useState({
-    code: "",
-    name: "",
-    description: "",
-    dataType: "string",
-    isActive: true,
-  });
-
-  // Reset form when modal opens or parameter changes
-  useEffect(() => {
-    if (isOpen) {
-      if (parameter) {
-        setFormData({
-          code: parameter.code || "",
-          name: parameter.name || "",
-          description: parameter.description || "",
-          dataType: parameter.dataType || "string",
-          isActive: parameter.isActive ?? true,
-        });
-      } else {
-        setFormData({
-          code: "",
-          name: "",
-          description: "",
-          dataType: "string",
-          isActive: true,
-        });
-      }
-    }
-  }, [isOpen, parameter]);
+  const [formData, setFormData] = useState(() => ({ code: parameter?.code || "", name: parameter?.name || "", description: parameter?.description || "", dataType: parameter?.dataType || "string", isActive: parameter?.isActive ?? true }));
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>

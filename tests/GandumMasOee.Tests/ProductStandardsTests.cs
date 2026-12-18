@@ -32,6 +32,11 @@ public class ProductStandardsTests
         Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(-1)));
         Assert.IsType<OkObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(52)));
         Assert.Equal(52, machine.StandardSpeedPpm);
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(52, 60, 40)));
+        Assert.IsType<OkObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(52, 40, 60)));
+        Assert.Equal(40, machine.MinSpeedPpm); Assert.Equal(60, machine.MaxSpeedPpm);
+        Assert.IsType<OkObjectResult>(await controller.UpdateMachineSpeed(machine.Id, new(null, null, null)));
+        Assert.Null(machine.MinSpeedPpm); Assert.Null(machine.MaxSpeedPpm);
     }
 
     [Fact]
