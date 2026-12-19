@@ -177,3 +177,9 @@ Existing databases must run database/20261216_role_page_actions.sql once to add 
 
 
 Repair guide PDFs are stored outside the database in `GandumMasOee.WebAPI/App_Data/repair-guides` by default. Set `RepairGuides:StoragePath` to a persistent directory when deploying and include it in backups.
+
+Operator Workstation displays a reminder when a part reaches its estimated replacement date. Operators with update access can open its PDF guide and record a completed replacement with a work date, notes, confirmation and a required JPEG or PNG photo (up to 5 MB). The latest replacement updates the next estimate; the history and photo remain available from Spare parts, guides & history. Work photos are stored under the same `RepairGuides:StoragePath` as the guides and must be included in backups. Dates are estimates, not a live indication of part condition.
+
+For a fresh demo database, after creating an administrator and starting the API, run `python3 scripts/seed_demo.py --url https://YOUR_OEE_HOST` and enter administrator credentials interactively. For a local API use `--url http://localhost:5241 --origin http://localhost:3000`. The script creates labelled `[DEMO]` machines, products, sample plans and a due part, and skips occupied slots on repeat runs. It does not delete existing data. If a run stops partway, review existing demo plans before re-running; already-created plan slots are skipped rather than repaired. The date range uses Asia/Jakarta time.
+
+Production Results groups finished reports into Approved and Awaiting approval. Existing draft and returned reports appear in the latter group with a not-submitted indicator; they do not enter the approval queue until explicitly submitted. Authorized users can edit results while pending or approved. Saving changes to an approved report returns it to pending and clears its previous reviewer, so it must be approved again.

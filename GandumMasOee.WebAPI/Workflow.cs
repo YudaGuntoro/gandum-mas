@@ -172,7 +172,6 @@ public class WorkflowRepository(OeeContext db) : IWorkflowRepository
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable) : null;
         var plan = await db.Plans.Include(x => x.Production).Include(x => x.Schedule).SingleOrDefaultAsync(x => x.Id == planId)
             ?? throw new KeyNotFoundException("Plan not found.");
-        if (plan.Status is not ("DRAFT" or "REJECTED")) throw new InvalidOperationException("Report is locked. Quality can only be updated for draft or rejected reports.");
         if (plan.Schedule?.OffProduction == true) throw new InvalidOperationException("Production results cannot be entered for non-production shifts.");
         if (plan.ProductionCompletedAt == null) throw new InvalidOperationException("Mark production as finished before entering quality results.");
         var rejects = input.Rejects ?? [];
@@ -187,6 +186,7 @@ public class WorkflowRepository(OeeContext db) : IWorkflowRepository
         plan.TotalCount = input.TotalCount;
         plan.GoodCount = input.TotalCount - rejects.Sum(x => x.Quantity);
         plan.DefectReason = input.Notes?.Trim() ?? "";
+        if (plan.Status == "APPROVED") { plan.Status = "PENDING"; plan.ReviewedBy = null; plan.ReviewedAt = null; plan.ReviewNote = null; }
         plan.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();

@@ -1,16 +1,25 @@
 "use client";
 import { confirmAction } from "@/components/common/ConfirmationHost";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ComponentCard, DateField, Notice, Page, SelectField, options, permissions, useReport, locationOptions, machinesForLocation } from "./shared";
+import { ComponentCard, DateField, Notice, Page, SelectField, options, permissions, useReport, locationOptions, machinesForLocation, localDate } from "./shared";
 import { ShiftContext } from "./ProductionDetails";
 import OperatorWorkspace from "./OperatorWorkspace";
 
 type Props = { initialPlan?: string; initialDate?: string; initialMachine?: string; initialShift?: string; initialStatus?: string; initialLocation?: string };
+const subscribeDate = () => () => {};
+const serverDate = () => "";
 
-export default function OperatorWorkstationPage({ initialPlan = "", initialDate = "", initialMachine = "", initialShift = "", initialStatus = "", initialLocation = "" }: Props) {
+export default function OperatorWorkstationPage(props: Props) {
+  const today = useSyncExternalStore(subscribeDate, localDate, serverDate);
+  if (!props.initialDate && !props.initialPlan && !today) return <Page title="Operator Workstation"><p className="text-sm text-gray-500">Loading production...</p></Page>;
+  const date = props.initialDate || (props.initialPlan ? "" : today);
+  return <OperatorWorkstation initialPlan={props.initialPlan} initialDate={date} initialMachine={props.initialMachine} initialShift={props.initialShift} initialStatus={props.initialStatus} initialLocation={props.initialLocation} />;
+}
+
+function OperatorWorkstation({ initialPlan = "", initialDate = "", initialMachine = "", initialShift = "", initialStatus = "", initialLocation = "" }: Props) {
   const report = useReport({ from: initialDate, to: initialDate, machineId: initialMachine, shiftId: initialShift, status: initialStatus, locationId: initialLocation });
   const router = useRouter();
   const [planId, setPlanId] = useState(initialPlan);

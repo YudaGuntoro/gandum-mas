@@ -28,7 +28,7 @@ public class MenuWorkflowTests
         Assert.Equal(0, plan.PlannedMinutes);
         await Assert.ThrowsAsync<InvalidOperationException>(() => repo.SaveQuality(plan.Id,new(10,[],null)));
     }
-    [Fact] public async Task DecimalQualityPersistsNormalizedRejectsAndLocksPending()
+    [Fact] public async Task DecimalQualityAllowsPendingEditsAndReturnsApprovedEditsToReview()
     {
         await using var db = await Database(); var repo = new WorkflowRepository(db);
         var plan = await repo.CreateSchedule(new(new DateTime(2026,12,7),1,1,1,60,false,null,null), "planner");
@@ -42,7 +42,14 @@ public class MenuWorkflowTests
         Assert.Equal(1470.25m,plan.GoodCount);
         plan.Status="PENDING";await db.SaveChangesAsync();
         Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await oee.FinishProduction(plan.Id));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.SaveQuality(plan.Id,new(10,[],null)));
+        await repo.SaveQuality(plan.Id,new(10,[],null));
+        Assert.Equal("PENDING",plan.Status); Assert.Equal(10,plan.GoodCount);
+        plan.Status="APPROVED"; plan.ReviewedBy="supervisor"; plan.ReviewedAt=DateTime.UtcNow; plan.ReviewNote="Approved"; await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => repo.SaveQuality(plan.Id,new(5,[new("BM",6)],null)));
+        Assert.Equal("APPROVED",plan.Status);
+        await repo.SaveQuality(plan.Id,new(20,[],"updated"));
+        Assert.Equal("PENDING",plan.Status); Assert.Equal(20,plan.GoodCount);
+        Assert.Null(plan.ReviewedBy); Assert.Null(plan.ReviewedAt); Assert.Null(plan.ReviewNote);
         Assert.True(await db.Activities.AnyAsync(x => x.Entity==nameof(ProductionResult)));
     }
     [Fact] public void MixedUnitsDoNotProduceMisleadingQualityOrOee()

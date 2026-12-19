@@ -45,6 +45,7 @@ with c.cursor() as q:
  for user,role in [('audit-admin','ADMIN'),('audit-operator','OPERATOR'),('audit-viewer','VIEWER')]:
   q.execute('INSERT INTO users(username,full_name,role,status,password_hash,password_salt) VALUES(%s,%s,%s,%s,%s,%s)',(user,user,role,'ACTIVE',verifier,base64.b64encode(salt).decode()))
 env=os.environ.copy(); env.update({'ASPNETCORE_ENVIRONMENT':'Development','ConnectionStrings__DefaultConnection':'Server=127.0.0.1;Port=33318;User ID=root;Database=db_gandum_mas_oee;SslMode=None;AllowPublicKeyRetrieval=True;', 'Jwt__SigningKey':key,'Cors__AllowedOrigins__0':'http://localhost:3000','ASPNETCORE_URLS':api})
+env['RepairGuides__StoragePath']=str(area/'repair-guides')
 with (area/'isolated-api.log').open('ab',buffering=0) as log:
  proc=subprocess.Popen(['dotnet',str(root/'GandumMasOee.WebAPI/bin/Release/net8.0/GandumMasOee.WebAPI.dll')],cwd=root/'GandumMasOee.WebAPI',env=env,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP)
 processes.append(proc)
@@ -69,6 +70,29 @@ req('POST','/api/auth/login',{'username':'audit-admin','password':password})
 req('GET','/swagger/v1/swagger.json')
 loc=req('POST','/api/oee/locations',{'name':'Audit location'})['id']
 m=req('POST','/api/oee/machines',{'name':'Audit machine','locationId':loc})['id']
+part=req('POST',f'/api/oee/machine-parts/{m}',{'name':'Audit bearing','installedDate':'2025-01-01','serviceLife':1,'lifeUnit':'MONTHS'})['id']
+def submit_part_work(completed, include_photo, expected):
+ boundary='audit-part-work-boundary'
+ chunks=[]
+ for name,value in [('workDate','2025-02-01'),('notes','Replacement completed'),('completed',str(completed).lower())]:
+  chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+ if include_photo:
+  chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="evidence.png"\r\nContent-Type: image/png\r\n\r\n'.encode()+b'\x89PNG\r\n\x1a\nexample\r\n')
+ chunks.append(f'--{boundary}--\r\n'.encode())
+ request=urllib.request.Request(api+f'/api/oee/part-work/{m}/{part}',data=b''.join(chunks),method='POST',headers={'Content-Type':f'multipart/form-data; boundary={boundary}','Origin':'http://localhost:3000','X-Requested-With':'XMLHttpRequest'})
+ try:
+  with opener.open(request,timeout=30) as response: status=response.status; raw=response.read()
+ except urllib.error.HTTPError as error: status=error.code; raw=error.read()
+ assert status==expected,(status,raw)
+ return json.loads(raw) if status==200 else None
+submit_part_work(False,True,400)
+submit_part_work(True,False,400)
+with c.cursor() as q:
+ q.execute('SELECT LastReplacedDate FROM oee_machine_parts WHERE Id=%s',(part,)); assert q.fetchone()[0] is None
+entry=submit_part_work(True,True,200)
+with c.cursor() as q:
+ q.execute('SELECT LastReplacedDate FROM oee_machine_parts WHERE Id=%s',(part,)); assert q.fetchone()[0].isoformat()=='2025-02-01'
+assert req('GET',f'/api/oee/part-work/{m}/{part}/{entry["id"]}/photo').startswith(b'\x89PNG')
 p=req('POST','/api/oee/products',{'name':'Audit product','unit':'unit','idealCycleSeconds':60})['id']
 s=req('POST','/api/oee/shifts',{'name':'Audit shift','startTime':'08:00','endTime':'16:00','breakMinutes':0})['id']
 t=req('POST','/api/oee/downtime-types',{'name':'Audit failure','category':'UNPLANNED','countsForOee':True})['id']
@@ -98,7 +122,11 @@ req('POST',f'/api/oee/plans/{plan}/finish-production',{})
 req('PUT',f'/api/oee/workflow/quality/{plan}',{'totalCount':400,'rejects':[{'category':'Reject','quantity':20}]})
 req('POST',f'/api/oee/plans/{plan}/decision',{'action':'submit'})
 req('POST',f'/api/oee/plans/{plan}/decision',{'action':'approve'})
-req('PUT',f'/api/oee/workflow/quality/{plan}',{'totalCount':1,'rejects':[]},409)
+req('PUT',f'/api/oee/workflow/quality/{plan}',{'totalCount':400,'rejects':[{'category':'Reject','quantity':20}],'notes':'Updated after approval'})
+with c.cursor() as q:
+ q.execute('SELECT Status, ReviewedBy, ReviewedAt FROM oee_plans WHERE Id=%s',(plan,)); status, reviewed_by, reviewed_at=q.fetchone(); assert (status,reviewed_by,reviewed_at)==('PENDING',None,None)
+req('PUT',f'/api/oee/workflow/quality/{plan}',{'totalCount':400,'rejects':[{'category':'Reject','quantity':20}],'notes':'Updated while pending'})
+req('POST',f'/api/oee/plans/{plan}/decision',{'action':'approve'})
 report=req('GET','/api/oee/report?from=2026-12-18&to=2026-12-18&status=APPROVED')
 assert abs(report['summary']['oee']-(380/480))<.000001
 for kind in ['performance','calculation','downtime','quality','approval','analytics','reliability']:
@@ -115,6 +143,11 @@ def race(_):
  except urllib.error.HTTPError as e:return e.code
 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool: outcomes=list(pool.map(race,range(2)))
 assert sorted(outcomes)==[200,409],outcomes
+import importlib.util, datetime
+spec=importlib.util.spec_from_file_location('oee_demo_seed',root/'scripts/seed_demo.py'); demo=importlib.util.module_from_spec(spec); spec.loader.exec_module(demo)
+seed_api=demo.Api(api,'http://localhost:3000',opener)
+seed_counts=demo.seed(seed_api,datetime.date(2026,12,19)); assert seed_counts=={'created':28,'skipped':0,'approved':12,'pending':2,'draft':14},seed_counts
+repeat_counts=demo.seed(seed_api,datetime.date(2026,12,19)); assert repeat_counts['created']==0 and repeat_counts['skipped']==28,repeat_counts
 with c.cursor() as q:
  q.execute('SELECT COUNT(*) FROM oee_plans WHERE Date=%s AND MachineId=%s AND ShiftId=%s',('2026-12-19',m,s));assert q.fetchone()[0]==1
  q.execute('SELECT Id FROM access_roles WHERE BaseRole=%s AND IsBuiltIn=TRUE',('VIEWER',));role=q.fetchone()[0]

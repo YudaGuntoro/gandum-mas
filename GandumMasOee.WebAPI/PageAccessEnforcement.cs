@@ -46,6 +46,7 @@ public static class PageAccessEnforcement
         if (path.StartsWith("/api/oee/planned-downtimes")) return read ? ["maintenance_schedule", "planning", "operator"] : ["maintenance_schedule"];
         if (path.StartsWith("/api/oee/locations") || path.StartsWith("/api/oee/break-schedules") || path.StartsWith("/api/oee/downtime-types") || path.StartsWith("/api/oee/machines") || path.StartsWith("/api/oee/products") || path.StartsWith("/api/oee/shifts")) return ["configuration"];
         if (path.StartsWith("/api/oee/machine-parts/")) return read ? ["configuration", "operator"] : ["configuration"];
+        if (path.StartsWith("/api/oee/part-work/")) return read ? ["configuration", "operator"] : ["operator"];
         if (path.StartsWith("/api/oee/part-repair-guides/")) return read ? ["operator", "configuration"] : ["configuration"];
         if (path.StartsWith("/api/oee/repair-guides/")) return read ? ["operator", "configuration"] : ["configuration"];
         if (path.StartsWith("/api/oee/maintenance-repairs")) return ["maintenance_mttr"];

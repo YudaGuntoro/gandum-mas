@@ -38,6 +38,8 @@ MaintenanceApp/DatabaseMigratorTemp/
 run-*.log
 *.log
 local-mysql/
+__pycache__/
+*.pyc
 
 # OS
 .DS_Store

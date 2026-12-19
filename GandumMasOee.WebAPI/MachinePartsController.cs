@@ -26,7 +26,8 @@ public class MachinePartsController(OeeContext db, IWebHostEnvironment? environm
     public async Task<IActionResult> History(int machineId, int id) {
         if (!await db.MachineParts.AnyAsync(x => x.Id == id && x.MachineId == machineId)) return NotFound("Part not found.");
         var entries = await db.MachinePartHistories.AsNoTracking().Where(x => x.PartId == id).OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToListAsync();
-        return Ok(entries.Select(x => new { x.Id, workDate = x.WorkDate.ToString("yyyy-MM-dd"), x.WorkType, x.Details, x.RecordedBy }));
+        var folder = environment == null ? null : Path.Combine(configuration?["RepairGuides:StoragePath"] ?? Path.Combine(environment.ContentRootPath, "App_Data", "repair-guides"), machineId.ToString(), "parts", id.ToString(), "work-photos");
+        return Ok(entries.Select(x => new { x.Id, workDate = x.WorkDate.ToString("yyyy-MM-dd"), x.WorkType, x.Details, x.RecordedBy, hasPhoto = folder != null && System.IO.File.Exists(Path.Combine(folder, $"{x.Id}.photo")) }));
     }
     [HttpPost("{machineId:int}/{id:int}/history"), Authorize(Roles="ADMIN,SUPERVISOR")]
     public async Task<IActionResult> AddHistory(int machineId, int id, HistoryInput input) {
