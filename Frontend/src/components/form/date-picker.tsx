@@ -101,7 +101,7 @@ export default function DatePicker({
     <div>
       {label && <Label htmlFor={id}>{label}</Label>}
 
-      <div className="relative">
+      <div className={altInput ? "relative date-picker-with-alt" : "relative"}>
         <input
           id={id}
           name={name}

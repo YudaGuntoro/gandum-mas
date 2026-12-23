@@ -10,7 +10,7 @@ export function LogsPage() {
   function displayDate(value: string) {
     const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
     if (!match) return value;
-    return `${match[3]}-${match[2]}-${match[1]} ${match[4]} (UTC${match[5] === "Z" ? "+00:00" : match[5]})`;
+    return `${match[3]}/${match[2]}/${match[1]} ${match[4]} (UTC${match[5] === "Z" ? "+00:00" : match[5]})`;
   }
   return <Page title="Activity Log">{!allowed ? <Notice>Log access is restricted to administrators and supervisors.</Notice> : <>
     {error && <Notice error>{error}</Notice>}

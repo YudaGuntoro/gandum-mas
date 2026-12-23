@@ -8,6 +8,7 @@ public class Location { public int Id { get; set; } public string Name { get; se
 public class Machine { public string? EntityId { get; set; } public decimal? MinSpeedPpm { get; set; } public decimal? MaxSpeedPpm { get; set; } public int? LocationId { get; set; } public int Id { get; set; } public string Name { get; set; } = ""; public decimal? StandardSpeedPpm { get; set; } }
 public class MachinePart { public int Id { get; set; } public int MachineId { get; set; } public string Name { get; set; } = ""; public DateTime InstalledDate { get; set; } public DateTime? LastReplacedDate { get; set; } public int ServiceLife { get; set; } public string LifeUnit { get; set; } = "MONTHS"; }
 public class MachinePartHistory { public int Id { get; set; } public int PartId { get; set; } public DateTime WorkDate { get; set; } public string WorkType { get; set; } = ""; public string Details { get; set; } = ""; public string RecordedBy { get; set; } = ""; public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
+public class ProductionUnit { public int Id { get; set; } public string Code { get; set; } = ""; public string Name { get; set; } = ""; }
 public class Product { public int Id { get; set; } public string Name { get; set; } = ""; public decimal IdealCycleSeconds { get; set; } public string Unit { get; set; } = "unit"; public decimal? CapacityPerHour { get; set; } public decimal? SetupMinutes { get; set; } }
 public class Shift { public int Id { get; set; } public string Name { get; set; } = ""; public string StartTime { get; set; } = ""; public string EndTime { get; set; } = ""; public decimal BreakMinutes { get; set; } public string? BreakStartTime { get; set; } public bool UseBreakSchedules { get; set; } }
 public class DowntimeType { public int Id { get; set; } public string Name { get; set; } = ""; public bool CountsForOee { get; set; } = true; public string? Category { get; set; } public string? CauseGroup { get; set; } }
@@ -38,6 +39,7 @@ public class MaintenanceWork { public string Problem { get; set; } = ""; public 
 public class MachineDowntimeEvent { public int Id { get; set; } public int PlanId { get; set; } public string ExternalId { get; set; } = ""; public DateTime StartAt { get; set; } public DateTime EndAt { get; set; } public int? DowntimeId { get; set; } public string? ConfirmedBy { get; set; } public DateTime? ConfirmedAt { get; set; } }
 public class PlannedDowntime { public int Id { get; set; } public DateTime Date { get; set; } public int MachineId { get; set; } public int ShiftId { get; set; } public int DowntimeTypeId { get; set; } public DateTime StartAt { get; set; } public DateTime EndAt { get; set; } public string Reason { get; set; } = ""; public string CreatedBy { get; set; } = ""; public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
 public class OeeContext(DbContextOptions<OeeContext> options, IHttpContextAccessor? accessor = null) : DbContext(options) {
+    public DbSet<ProductionUnit> ProductionUnits => Set<ProductionUnit>();
     public DbSet<Location> Locations => Set<Location>(); public DbSet<Machine> Machines => Set<Machine>(); public DbSet<Product> Products => Set<Product>(); public DbSet<Shift> Shifts => Set<Shift>(); public DbSet<DowntimeType> DowntimeTypes => Set<DowntimeType>(); public DbSet<Plan> Plans => Set<Plan>(); public DbSet<ProductionResult> ProductionResults => Set<ProductionResult>(); public DbSet<Downtime> Downtimes => Set<Downtime>();
     public DbSet<MachinePart> MachineParts => Set<MachinePart>();
     public DbSet<MachinePartHistory> MachinePartHistories => Set<MachinePartHistory>();
@@ -62,6 +64,7 @@ public class OeeContext(DbContextOptions<OeeContext> options, IHttpContextAccess
         return base.SaveChangesAsync(cancellationToken);
     }
     protected override void OnModelCreating(ModelBuilder m) {
+        m.Entity<ProductionUnit>().ToTable("oee_production_units"); m.Entity<ProductionUnit>().Property(x => x.Code).HasMaxLength(10).IsRequired(); m.Entity<ProductionUnit>().Property(x => x.Name).HasMaxLength(100).IsRequired(); m.Entity<ProductionUnit>().HasIndex(x => x.Code).IsUnique();
         m.Entity<PlanSchedule>().ToTable("oee_plan_schedules").HasKey(x => x.PlanId);
         m.Entity<Plan>().HasOne(x => x.Schedule).WithOne().HasForeignKey<PlanSchedule>(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
         m.Entity<PlanSchedule>().Property(x => x.GrossMinutes).HasPrecision(18,4);

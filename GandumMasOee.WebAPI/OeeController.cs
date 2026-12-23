@@ -33,8 +33,50 @@ public class OeeController(OeeContext db, IOeeRepository repository, OeeService 
         machine.StandardSpeedPpm = input.StandardSpeedPpm; machine.MinSpeedPpm = input.MinSpeedPpm; machine.MaxSpeedPpm = input.MaxSpeedPpm; await db.SaveChangesAsync(); return Ok(machine);
     }
     [HttpPost("products"), Authorize(Roles="ADMIN,SUPERVISOR")] public async Task<IActionResult> Product([FromBody] Product p) {
-        if(string.IsNullOrWhiteSpace(p.Name) || p.Name.Length>150 || p.IdealCycleSeconds<=0 || p.IdealCycleSeconds>86400 || !new[]{"unit","kg"}.Contains(p.Unit) || InvalidReferenceValue(p.CapacityPerHour) || InvalidReferenceValue(p.SetupMinutes)) return BadRequest("Enter a name, a positive ideal cycle time, and valid non-negative product values.");
+        if(string.IsNullOrWhiteSpace(p.Name) || p.Name.Length>150 || p.IdealCycleSeconds<=0 || p.IdealCycleSeconds>86400 || !await db.ProductionUnits.AnyAsync(x => x.Code == p.Unit) || InvalidReferenceValue(p.CapacityPerHour) || InvalidReferenceValue(p.SetupMinutes)) return BadRequest("Enter a name, a positive ideal cycle time, and valid non-negative product values.");
         p.Id=0; db.Products.Add(p); await db.SaveChangesAsync(); return Ok(p);
+    }
+    [HttpPut("products/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> UpdateProduct(int id, Product input) {
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 150 || input.IdealCycleSeconds <= 0 || input.IdealCycleSeconds > 86400 || !await db.ProductionUnits.AnyAsync(x => x.Code == input.Unit) || InvalidReferenceValue(input.CapacityPerHour) || InvalidReferenceValue(input.SetupMinutes)) return BadRequest("Invalid product values.");
+        var item = await db.Products.FindAsync(id); if (item == null) return NotFound();
+        item.Name = input.Name.Trim(); item.Unit = input.Unit; item.IdealCycleSeconds = input.IdealCycleSeconds; item.CapacityPerHour = input.CapacityPerHour; item.SetupMinutes = input.SetupMinutes;
+        await db.SaveChangesAsync(); return Ok(item);
+    }
+    [HttpDelete("products/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DeleteProduct(int id) {
+        var item = await db.Products.FindAsync(id); if (item == null) return NotFound();
+        if (await db.Plans.AnyAsync(x => x.ProductId == id)) return Conflict("Product is used by production history and cannot be deleted.");
+        db.Products.Remove(item); await db.SaveChangesAsync(); return Ok(new { deleted = true });
+    }
+    [HttpPut("shifts/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> UpdateShift(int id, Shift input) {
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 100 || !TimeOnly.TryParse(input.StartTime, out var start) || !TimeOnly.TryParse(input.EndTime, out var end) || input.BreakMinutes < 0 || input.BreakMinutes >= 1440 || (input.BreakMinutes > 0 && string.IsNullOrWhiteSpace(input.BreakStartTime)) || !ShiftTimes.ValidBreak(input)) return BadRequest("Invalid shift or break time.");
+        var item = await db.Shifts.FindAsync(id); if (item == null) return NotFound();
+        var others = await db.Shifts.Where(x => x.Id != id).ToListAsync();
+        if (others.Any(x => TimeOnly.TryParse(x.StartTime, out var a) && TimeOnly.TryParse(x.EndTime, out var b) && ShiftsOverlap(start, end, a, b))) return Conflict("Shift overlaps another shift.");
+        var selected = await (from link in db.ShiftBreaks join b in db.BreakSchedules on link.BreakScheduleId equals b.Id where link.ShiftId == id select b).ToListAsync();
+        if (item.UseBreakSchedules && !ShiftTimes.TryScheduleBreaks(new DateTime(2026, 1, 1), input, selected, out _)) return BadRequest("Assigned interruptions must fit within the shift.");
+        item.Name = input.Name.Trim(); item.StartTime = input.StartTime; item.EndTime = input.EndTime; item.BreakMinutes = input.BreakMinutes; item.BreakStartTime = input.BreakStartTime;
+        await db.SaveChangesAsync(); return Ok(item);
+    }
+    [HttpDelete("shifts/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DeleteShift(int id) {
+        var item = await db.Shifts.FindAsync(id); if (item == null) return NotFound();
+        if (await db.Plans.AnyAsync(x => x.ShiftId == id) || await db.PlannedDowntimes.AnyAsync(x => x.ShiftId == id)) return Conflict("Shift is used by production history or scheduled downtime and cannot be deleted.");
+        db.ShiftBreaks.RemoveRange(await db.ShiftBreaks.Where(x => x.ShiftId == id).ToListAsync()); db.Shifts.Remove(item); await db.SaveChangesAsync(); return Ok(new { deleted = true });
+    }
+    [HttpPut("downtime-types/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> UpdateDowntimeType(int id, DowntimeType input) {
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 150) return BadRequest("Enter a valid name.");
+        var item = await db.DowntimeTypes.FindAsync(id); if (item == null) return NotFound();
+        item.Name = input.Name.Trim(); item.CountsForOee = input.CountsForOee; await db.SaveChangesAsync(); return Ok(item);
+    }
+    [HttpDelete("downtime-types/{id:int}"), Authorize(Roles="ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DeleteDowntimeType(int id) {
+        var item = await db.DowntimeTypes.FindAsync(id); if (item == null) return NotFound();
+        if (await db.Downtimes.AnyAsync(x => x.DowntimeTypeId == id) || await db.PlannedDowntimes.AnyAsync(x => x.DowntimeTypeId == id)) return Conflict("Downtime type is used by history or scheduled downtime and cannot be deleted.");
+        db.DowntimeTypes.Remove(item); await db.SaveChangesAsync(); return Ok(new { deleted = true });
     }
     [HttpPost("shifts"), Authorize(Roles="ADMIN,SUPERVISOR")]
     public async Task<IActionResult> Shift([FromBody] Shift s) {

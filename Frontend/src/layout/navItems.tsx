@@ -38,6 +38,7 @@ export const navItems:NavItem[] = [
     { name: "Locations", path: "/configuration/locations" },
     { name: "Machines", path: "/configuration" },
     { name: "Products", path: "/configuration/products" },
+    { name: "Production Units", path: "/configuration/units" },
     { name: "Shift Presets", path: "/configuration/presets" },
     { name: "Default Interruptions", path: "/configuration/breaks" },
     { name: "Downtime Types", path: "/configuration/downtime" },

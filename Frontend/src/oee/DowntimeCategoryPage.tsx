@@ -1,4 +1,5 @@
 "use client";
+import { confirmAction } from "@/components/common/ConfirmationHost";
 import { ActionButton } from "./ActionIcon";
 import { causeGroups } from "./causeGroups";
 
@@ -12,24 +13,26 @@ export default function DowntimeCategoryPage() {
   const report = useReport();
   const action = useAction();
   const allowed = permissions().manage;
+  const [editing, setEditing] = useState<Master | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [name, setName] = useState("");
   const [counts, setCounts] = useState(true);
   const [error, setError] = useState("");
   const unclassified = report.masters.downtimeTypes.filter(type => !type.category);
 
-  function open(target: Category) { setName(""); setCounts(true); setError(""); setCategory(target); }
+  function open(target: Category) { setEditing(null); setName(""); setCounts(true); setError(""); setCategory(target); }
   function close() { if (!action.busy) setCategory(null); }
   async function save() {
     if (!category) return;
     setError("");
     await action.run(async () => {
       try {
-        await request("/downtime-types", "POST", { name: name.trim(), countsForOee: counts, category });
+        await request(editing ? `/downtime-types/${editing.id}` : "/downtime-types", editing ? "PUT" : "POST", { name: name.trim(), countsForOee: counts, category });
         setCategory(null); setName(""); report.refresh();
       } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to save downtime type."); throw reason; }
     });
   }
+  async function remove(type: Master) { if (!await confirmAction(`Delete ${type.name}?`)) return; await action.run(async () => { await request(`/downtime-types/${type.id}`, "DELETE"); report.refresh(); }, "Deleted."); }
   async function assignGroup(id: number, group: string) {
     await action.run(async () => { await request(`/downtime-types/${id}/cause-group`, "PUT", { causeGroup: group || null }); report.refresh(); }, "Cause group updated.");
   }
@@ -39,8 +42,8 @@ export default function DowntimeCategoryPage() {
   const columns = (target: Category) => [
     { key: "name", header: "Downtime type" },
     ...(target === "UNPLANNED" ? [{ key: "causeGroup", header: "Machine event group", accessor: (type: Master) => allowed ? <select aria-label={`Cause group for ${type.name}`} value={type.causeGroup ?? ""} disabled={action.busy} onChange={e => void assignGroup(type.id, e.target.value)} className="h-10 max-w-52 rounded-lg border border-gray-300 bg-white px-2 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="">Not assigned</option>{causeGroups.map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</select> : causeGroups.find(group => group.value === type.causeGroup)?.label ?? "Not assigned" }] : []),
-    { key: "countsForOee", header: "Reduces OEE run time", accessor: (type: Master) => type.countsForOee ? "Yes, after verification" : "No" },
-    ...(allowed ? [{ key: "move", header: "Actions", accessor: (type: Master) => <ActionButton kind="move" label={`Move to ${target === "PLANNED" ? "unplanned" : "planned"}`} disabled={action.busy} onClick={() => void assign(type.id, target === "PLANNED" ? "UNPLANNED" : "PLANNED")} /> }] : []),
+    { key: "countsForOee", header: "Reduces OEE run time", align: "center" as const, accessor: (type: Master) => type.countsForOee ? "Yes, after verification" : "No" },
+    ...(allowed ? [{ key: "move", header: "Actions", accessor: (type: Master) => <div className="flex justify-center"><ActionButton kind="edit" label="Edit downtime type" onClick={() => { setEditing(type); setName(type.name); setCounts(!!type.countsForOee); setError(""); setCategory(target); }} /><ActionButton kind="delete" label="Delete downtime type" onClick={() => void remove(type)} /><ActionButton kind="move" label={`Move to ${target === "PLANNED" ? "unplanned" : "planned"}`} disabled={action.busy} onClick={() => void assign(type.id, target === "PLANNED" ? "UNPLANNED" : "PLANNED")} /></div> }] : []),
   ];
 
   return <Page title="Downtime types">
@@ -64,7 +67,7 @@ export default function DowntimeCategoryPage() {
     </ComponentCard>}
     <Modal isOpen={!!category} onClose={close} className="mx-4 max-w-lg p-6 sm:p-8">
       <div role="dialog" aria-modal="true" aria-labelledby="downtime-modal-title" className="space-y-6">
-        <h2 id="downtime-modal-title" className="text-lg font-semibold">Add {category === "PLANNED" ? "planned" : "unplanned"} downtime type</h2>
+        <h2 id="downtime-modal-title" className="text-lg font-semibold">{editing ? "Edit" : "Add"} {category === "PLANNED" ? "planned" : "unplanned"} downtime type</h2>
         {error && <Notice error>{error}</Notice>}
         <Field label="Name" value={name} onChange={setName} disabled={action.busy} />
         <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={counts} disabled={action.busy} onChange={event => setCounts(event.target.checked)} />Reduces OEE run time after verification</label>

@@ -47,3 +47,6 @@ Thumbs.db
 
 # Uploaded repair guides
 GandumMasOee.WebAPI/App_Data/repair-guides/
+
+!Frontend/src/app/(admin)/logs/
+!Frontend/src/app/(admin)/logs/page.tsx

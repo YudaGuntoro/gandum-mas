@@ -908,3 +908,8 @@ table thead td:last-child {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.15; }
 }
+
+/* Flatpickr keeps the ISO value in a hidden input when using an alternate display. */
+.date-picker-with-alt > input.flatpickr-input {
+  display: none;
+}
